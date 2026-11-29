@@ -88,7 +88,7 @@ function tryAdd(m0,c,dir){const m={...m0,ids:[...m0.ids]};
  if(dir==='u'&&e<14){m.ids.push(c);return m}
  if(e<14){m.ids.push(c);return m}if(m.a>3){m.ids.unshift(c);m.a--;return m}return null}
  if(su(c)!=m.s)return null;const r=rk(c);
- if(r==e+1){m.ids.push(c);return m}if(r==m.a-1){m.ids.unshift(c);m.a--;return m}
+ if(e<14&&r==e+1){m.ids.push(c);return m}if(m.a>3&&r==m.a-1){m.ids.unshift(c);m.a--;return m}
  if(r>=m.a&&r<=e&&wild(m.ids[r-m.a])){const w=m.ids[r-m.a];m.ids.splice(r-m.a,1,c);const up=dir=='d'?false:true;
   if(up&&e<14)m.ids.push(w);else if(m.a>3){m.ids.unshift(w);m.a--}else if(e<14)m.ids.push(w);else return null;return m}
  return null}
@@ -101,7 +101,7 @@ function sync(){if(!G)return;G.rev=(G.rev||0)+1;G.pn=P.pile.length;G.ds=P.disc.s
   });
 }}
 function pd(){if(!P.pile.length&&P.disc.length>1){const t=P.disc.pop();P.pile=shuf(P.disc);P.disc=[t]}return P.pile.pop()}
-function deal(hn){botBuyKey='';botBuyOffers=[];staging=[];stageGroups=[];privateMelds=[];selectedForPlay=[];const N=G.pl.length,nd=Math.ceil(N/2),d=[];for(let i=0;i<nd*52;i++)d.push(i);shuf(d);
+function deal(hn){pend=null;botBuyKey='';botBuyOffers=[];staging=[];stageGroups=[];privateMelds=[];selectedForPlay=[];const N=G.pl.length,nd=Math.ceil(N/2),d=[];for(let i=0;i<nd*52;i++)d.push(i);shuf(d);
  G.hands=G.pl.map(()=>d.splice(0,H[hn].n));P.pile=d;let t;for(;;){t=P.pile.pop();if(!wild(t))break;P.pile.splice(Math.floor(Math.random()*(P.pile.length+1)),0,t)}
  P.disc=[];G.waitingOpeningCard=t;G.ready=G.pl.map(p=>!!p.bot);G.melds=[];G.down=G.pl.map(()=>0);G.turn=(hn-1)%N;G.drawn=0;G.open=1;G.buyUntil=0;pendingBuy=null;G.lastDiscarder=-1;G.openBuyer=-1;G.openingDrawPending=0;G.hn=hn;G.ph='ready';G.msg='Arrange your cards, then tap READY. The opening card stays hidden until everyone is ready.';sync()}
 function startGame(){let i=0;while(G.pl.length<G.n){const botName=BN[i%BN.length]||('Bot '+(i+1));G.pl.push({k:'b'+i,name:botName,bot:1});i++} G.sc=G.pl.map(()=>[]);deal(1)}
@@ -109,6 +109,18 @@ function endHand(w){G.pl.forEach((p,s)=>G.sc[s].push(G.hands[s].reduce((a,c)=>a+
 function mk(ids,t,n){if(!Array.isArray(ids)||ids.length<n||ids.some(x=>!Number.isInteger(x)))return null;
  if(t=='s'){const nat=ids.filter(x=>!wild(x));if(nat.some(x=>rk(x)!=rk(nat[0])))return null;return{k:'s',r:nat.length?rk(nat[0]):null,ids}}
  for(const o of [ids,[...ids].reverse()]){const i=o.findIndex(x=>!wild(x));if(i<0)return o.length<=12?{k:'r',s:-1,a:3,ids:o}:null;const a=rk(o[i])-i,s=su(o[i]);if(a>=3&&a+o.length-1<=14&&o.every((x,j)=>wild(x)||(su(x)==s&&rk(x)==a+j)))return{k:'r',s,a,ids:o}}return null}
+function runChoices(ids){
+ const nat=ids.filter(c=>!wild(c)), ws=ids.filter(wild), out=[];
+ if(!nat.length)return [];
+ const suit=su(nat[0]);
+ if(nat.some(c=>su(c)!==suit)||new Set(nat.map(rk)).size!==nat.length)return out;
+ for(let a=3;a+ids.length-1<=14;a++){
+  if(nat.some(c=>rk(c)<a||rk(c)>=a+ids.length))continue;
+  let i=0;const ordered=Array.from({length:ids.length},(_,j)=>nat.find(c=>rk(c)===a+j)??ws[i++]);
+  out.push({k:'r',s:suit,a,ids:ordered});
+ }return out;
+}
+function stageMeld(m){privateMelds.push(m);selectedForPlay=[];sel=null;pend=null;G.msg='Group placed privately. Select another group, or Lay Down when ready.';}
 function buildMelds(gs,h,q){if(!Array.isArray(gs)||gs.length!=q.q.length||!gs.every(Array.isArray))return null;const all=gs.flat();if(new Set(all).size!=all.length||all.some(x=>!h.includes(x)))return null;
  const go=(i,used,suits)=>{if(i==q.q.length)return[];for(let j=0;j<gs.length;j++){if(used.includes(j))continue;const m=mk(gs[j],q.q[i][0],q.q[i][1]);if(!m)continue;if(m.k=='r'){if(m.s<0)m.s=q.d?[0,1,2,3].find(x=>!suits.includes(x)):0;if(q.d&&suits.includes(m.s))continue}const r=go(i+1,[...used,j],m.k=='r'?[...suits,m.s]:suits);if(r)return[m,...r]}return null};
  return go(0,[],[])}
@@ -597,7 +609,8 @@ function render(){const A=$('#hud');const menu=document.getElementById('gr-game-
  }
  let b='';
  selectedForPlay=selectedForPlay.filter(id=>(G.hands[me]||[]).includes(id)&&!privateMelds.some(m=>m.ids.includes(id)));
- if(pend)b=`<span>${pend.kind==='end'?'Where should the wild 2 go?':'Move the wild 2:'}</span><button data-a="wu">Higher end</button><button data-a="wd">Lower end</button>`;
+ if(pend?.kind==='stage')b=`<span>Choose wild 2 placement:</span>${pend.choices.map((m,i)=>`<button data-a="wildstage-${i}">${m.ids.map((c,j)=>wild(c)?'2 → '+(RK[m.a+j]||m.a+j)+SU[m.s]:(RK[rk(c)]||rk(c))+SU[m.s]).join(' · ')}</button>`).join('')}<button data-a="wildcancel">Cancel</button>`;
+ else if(pend)b=`<span>${pend.kind==='end'?'Where should the wild 2 go?':'Move the wild 2:'}</span><button data-a="wu">Higher end</button><button data-a="wd">Lower end</button>`;
  else if(G.ph=='play'){
   // Physical discard plus an explicit button for reliable touch controls.
   // Keep play controls on screen throughout the hand, even while waiting for another player.
@@ -648,21 +661,22 @@ document.addEventListener('click',async e=>{
  else if(a=='playselected'){
   if(G.turn===me&&G.drawn&&!G.down[me]&&selectedForPlay.length){
    const ids=selectedForPlay.slice(),requirements=H[G.hn].q;
-   let candidate=null;
+   let candidate=null,choices=[];
    for(const [type,min] of requirements){
     if(ids.length<min)continue;
-    const m=mk(ids,type,min);
-    if(m){candidate=m;break}
-    // Runs can be selected in any order in the hand.
     if(type==='r'){
-     const ordered=ids.slice().sort((a,b)=>rk(a)-rk(b));
-     const test=mk(ordered,type,min);if(test){candidate=test;break}
+     choices=runChoices(ids);
+     if(choices.length){candidate=choices[0];break;}
     }
+    const m=mk(ids,type,min);if(m){candidate=m;break;}
    }
-   if(candidate){privateMelds.push(candidate);selectedForPlay=[];sel=null;G.msg='Group placed privately. Select another group, or Lay Down when ready.';}
+   if(choices.length>1){pend={kind:'stage',choices};}
+   else if(candidate)stageMeld(candidate);
    else G.msg='Select a valid set or run for this hand.';
   }
  }
+ else if(a==='wildcancel'){pend=null;}
+ else if(a.startsWith('wildstage-')){const m=pend?.kind==='stage'&&pend.choices[Number(a.slice(10))];if(m&&G.turn===me&&G.drawn&&!G.down[me]&&m.ids.every(c=>G.hands[me].includes(c)))stageMeld(m);}
  else if(a==='confirmdown'){
   if(G.turn===me&&G.drawn&&!G.down[me]&&privateMelds.length){
    const q=H[G.hn],all=privateMelds.flatMap(m=>m.ids);
