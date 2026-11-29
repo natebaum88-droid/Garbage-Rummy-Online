@@ -638,6 +638,16 @@ function mhx(){if(!G.melds.length)return'';if(!showM)return'<button data-a="tm" 
  const grp={};G.melds.forEach((m,i)=>(grp[m.o]=grp[m.o]||[]).push(i));
  return'<div class="mp2"><button data-a="tm" class="g" style="padding:4px 10px;align-self:flex-end">Hide melds ▴</button>'+Object.keys(grp).map(o=>`<div><b>${G.pl[o].name}${+o==me?' (you)':''}</b><div class="mg">${grp[o].map(i=>{const m=G.melds[i],ok=sel!=null&&tryAdd(m,sel)?'ok':'',lbl=m.k=='s'?'Set'+(m.r?' of '+(RK[m.r]||m.r)+'s':''):'Run '+SU[m.s];return`<div class="mm ${ok}" data-m="${i}"><small>${lbl}</small><div>${m.ids.map(c=>`<span class="mc ${[1,2].includes(su(c))?'r':''} ${''}">${RK[rk(c)]||rk(c)}${SU[su(c)]}</span>`).join('')}</div></div>`}).join('')}</div></div>`).join('')+'</div>'}
 function send(a){a.k=tok;if(isHost)act(me,a);else if(room)room.emit('act',a).catch(()=>{})}
+let grOpening=false;
+window.grInviteRoom=()=>room&&isHost&&G?.ph==='lobby'?{code,seat:tok}:null;
+window.grOpenOnlineRoom=async(host,requestedCode)=>{if(grOpening||G||room)throw Error('Leave your current game first.');grOpening=true;const a=host?'host':'join';try{try{const profile=await window.grGetIdentity?.();if(profile?.name)name=String(profile.name).replace(/[<>&"']/g,'').slice(0,24)}catch(e){throw Error('Could not load account: '+e.message)}code=a=='host'?crypto.randomUUID().slice(0,8):String(requestedCode||'').trim().toLowerCase();if(!code)throw Error('Enter a room code');
+  try{room=await R.join('rummy-'+code,a=='host');window.dispatchEvent(new CustomEvent('gr-room',{detail:{room,code,token:tok}}))}catch(x){throw Error('Could not open the room: '+x.message)}
+  room.on('disconnect',()=>{document.getElementById('gr-connection').textContent='Reconnecting…'});room.on('reconnect',()=>{document.getElementById('gr-connection').textContent='Connected';if(isHost)sync();else room.emit('act',{t:'hello',k:tok,name}).catch(()=>{})});
+  if(a=='host'){isHost=true;G={ph:'lobby',n:8,pl:[{k:tok,name}]};
+   room.on('act',m=>{const d=m.data||{};if(m.isMe||typeof d.k!='string')return;const s=G.pl.findIndex(p=>p.k==d.k);
+    if(d.t=='hello'){if(G.ph=='lobby'&&s<0&&G.pl.length<16)G.pl.push({k:d.k,name:String(d.name||'Guest').replace(/[<>&\"']/g,'').slice(0,12)});sync()}else act(s,d)})}
+  else{room.on('st',m=>{if(m.isMe)return;const incoming=m.data?.state||m.data;if(G&&G.rev&&incoming.rev&&incoming.rev<=G.rev)return;G=incoming;if(joinT&&G.pl.some(p=>p.k==tok)){clearInterval(joinT);joinT=null}render()});
+   const hi=()=>room.emit('act',{t:'hello',k:tok,name}).catch(()=>{});hi();joinT=setInterval(hi,2000);G={ph:'lobby',n:0,pl:[{k:'x',name:'connecting…'}]}};render();window.grEnterGameRoom?.();return code}finally{grOpening=false}};
 document.addEventListener('click',async e=>{
  const mm=e.target.closest('[data-m]');if(mm&&G){if(sel==null){G.msg='Select a card in your hand first, then tap a meld';render()}else addTo(+mm.dataset.m);return}
  const a=e.target.closest('[data-a]')?.dataset.a;if(!a)return;const nm=$('#nm');if(nm)name=nm.value.trim()||'Player';
@@ -645,14 +655,7 @@ document.addEventListener('click',async e=>{
  else if(a==='ready'){send({t:'ready'})}
  else if(a=='openingdraw'){send({t:'draw',f:'p'})}
  else if(a=='solo'){isHost=true;G={ph:'lobby',n:8,pl:[{k:tok,name}]};render()}
- else if(a=='host'||a=='join'){try{const profile=await window.grGetIdentity?.();if(profile?.name)name=profile.name}catch(e){alert('Could not load account: '+e.message);return}code=a=='host'?Math.random().toString(36).slice(2,8):($('#cd').value||'').trim().toLowerCase();if(!code)return;
-  try{room=await R.join('rummy-'+code,a=='host');window.dispatchEvent(new CustomEvent('gr-room',{detail:{room,code,token:tok}}))}catch(x){alert('Could not open the room');return}
-  room.on('disconnect',()=>{document.getElementById('gr-connection').textContent='Reconnecting…'});room.on('reconnect',()=>{document.getElementById('gr-connection').textContent='Connected';if(isHost)sync();else room.emit('act',{t:'hello',k:tok,name}).catch(()=>{})});
-  if(a=='host'){isHost=true;G={ph:'lobby',n:8,pl:[{k:tok,name}]};
-   room.on('act',m=>{const d=m.data||{};if(m.isMe||typeof d.k!='string')return;const s=G.pl.findIndex(p=>p.k==d.k);
-    if(d.t=='hello'){if(G.ph=='lobby'&&s<0&&G.pl.length<16)G.pl.push({k:d.k,name:String(d.name||'Guest').replace(/[<>&\"']/g,'').slice(0,12)});sync()}else act(s,d)})}
-  else{room.on('st',m=>{if(m.isMe)return;const incoming=m.data?.state||m.data;if(G&&G.rev&&incoming.rev&&incoming.rev<=G.rev)return;G=incoming;if(joinT&&G.pl.some(p=>p.k==tok)){clearInterval(joinT);joinT=null}render()});
-   const hi=()=>room.emit('act',{t:'hello',k:tok,name}).catch(()=>{});hi();joinT=setInterval(hi,2000);G={ph:'lobby',n:0,pl:[{k:'x',name:'connecting…'}]}}}
+ else if(a=='host'||a=='join'){try{await window.grOpenOnlineRoom(a=='host', $('#cd')?.value)}catch(e){alert(e.message)}}
  else if(a=='n-'&&G.n>4){G.n--;sync()}else if(a=='n+'&&G.n<16){G.n++;sync()}
  else if(a=='start'){G.n=Math.max(G.n,G.pl.length);startGame()}
  else if(a=='next')deal(G.hn+1);

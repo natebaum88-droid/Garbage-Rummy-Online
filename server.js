@@ -3,7 +3,7 @@ const WebSocket=require('ws');
 const PORT=Number(process.env.PORT||3000),rooms=new Map();
 const types={'/':'text/html; charset=utf-8','/index.html':'text/html; charset=utf-8','/voice.js':'application/javascript','/sw.js':'application/javascript','/manifest.webmanifest':'application/manifest+json','/icon.svg':'image/svg+xml','/icon-192.png':'image/png','/icon-512.png':'image/png'};
 const crypto=require('crypto');
-const profiles=new Map(), sessions=new Map();
+const profiles=new Map(), sessions=new Map(), invites=new Map();
 const store=process.env.SOCIAL_STORE||path.join(__dirname,'social-data.json');
 try{for(const p of JSON.parse(fs.readFileSync(store,'utf8')))profiles.set(p.id,p)}catch(e){if(e.code!=='ENOENT')console.error('Social storage:',e.message)}
 function save(){fs.writeFileSync(store+'.tmp',JSON.stringify([...profiles.values()]));fs.renameSync(store+'.tmp',store)}
@@ -37,7 +37,16 @@ async function social(req,res){
  if(d.action==='accept'&&p.requests.includes(other.id)){p.requests=p.requests.filter(x=>x!==other.id);other.requests=other.requests.filter(x=>x!==id);if(!p.friends.includes(other.id))p.friends.push(other.id);if(!other.friends.includes(id))other.friends.push(id);save()}
  if(d.action==='decline'){p.requests=p.requests.filter(x=>x!==other.id);save()}
  if(d.action==='remove'){p.friends=p.friends.filter(x=>x!==other.id);other.friends=other.friends.filter(x=>x!==id);save()}}
- const players=[...profiles.values()].filter(q=>q!==p&&(Date.now()-(sessions.get(q.id)||0)<45000||p.friends.includes(q.id)||p.requests.includes(q.id)||q.requests.includes(id))).map(q=>({id:q.id,name:q.name,online:Date.now()-(sessions.get(q.id)||0)<45000,inGame:!!q.inGame,friend:p.friends.includes(q.id),incoming:p.requests.includes(q.id),pending:q.requests.includes(id)}));reply(200,{players,friendCode:code(p),name:p.name}); for(const r of rooms.values()) voicePolicies(r);
+ for(const [key,v] of invites)if(Date.now()-v.created>600000||!rooms.has('rummy-'+v.code))invites.delete(key);
+ if(d.action==='invite'){
+  if(!other||!p.friends.includes(other.id)||!other.friends.includes(id))return reply(403,{error:'Only accepted friends can be invited.'});
+  const r=rooms.get('rummy-'+String(d.roomCode||''));if(!r||r.hostKey!==d.seat||r.host.readyState!==WebSocket.OPEN)return reply(400,{error:'Create a waiting room first.'});
+  if(Date.now()-(sessions.get(other.id)||0)>=45000||other.inGame)return reply(409,{error:'Friend is not available.'});
+  const key=id+':'+other.id;invites.set(key,{key,from:id,to:other.id,code:d.roomCode,created:Date.now()});
+ }
+ if(d.action==='dismissInvite'){const v=invites.get(d.target);if(v?.to===id)invites.delete(d.target)}
+ const incomingInvites=[...invites.values()].filter(v=>v.to===id&&p.friends.includes(v.from)).map(v=>({key:v.key,code:v.code,name:profiles.get(v.from)?.name||'Friend'}));
+ const players=[...profiles.values()].filter(q=>q!==p&&(Date.now()-(sessions.get(q.id)||0)<45000||p.friends.includes(q.id)||p.requests.includes(q.id)||q.requests.includes(id))).map(q=>({id:q.id,name:q.name,online:Date.now()-(sessions.get(q.id)||0)<45000,inGame:!!q.inGame,friend:p.friends.includes(q.id),incoming:p.requests.includes(q.id),pending:q.requests.includes(id)}));reply(200,{players,invites:incomingInvites,friendCode:code(p),name:p.name}); for(const r of rooms.values()) voicePolicies(r);
  }catch(e){console.error(e.message);reply(500,{error:'Social service unavailable'})}
 }
 types['/account.js']='application/javascript';
