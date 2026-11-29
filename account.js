@@ -3,6 +3,8 @@ const url='https://yyqsuopqndafiblicngm.supabase.co',key='sb_publishable_M_PmLfJ
 const panel=document.createElement('section');panel.style.cssText='display:none;position:fixed;inset:5%;z-index:1300;background:#24170f;color:white;border:1px solid #e4b45d;border-radius:16px;padding:20px;overflow:auto';document.body.append(panel);
 const el=(tag,t)=>{const x=document.createElement(tag);x.textContent=t||'';return x};const status=el('p');let client,user;
 window.grAccountClient=()=>{if(!client&&window.supabase){client=window.supabase.createClient(url,key);client.auth.onAuthStateChange(()=>{setTimeout(()=>window.grAccountChanged?.(),0)});}return client;};
+window.grGetIdentity=async()=>{const c=window.grAccountClient();if(!c)return null;const session=(await c.auth.getSession()).data.session;if(!session)return null;const p=check(await c.from('profiles').select('username,display_name').eq('id',session.user.id).maybeSingle());return {id:session.user.id,name:String(p?.display_name||p?.username||'').replace(/[<>&"']/g,'').slice(0,12)}};
+async function fillName(){try{const p=await window.grGetIdentity();const n=document.getElementById('nm');if(n&&p?.name)n.value=p.name}catch{}}setInterval(fillName,1500);
 function button(t,f){const b=el('button',t);b.style.cssText='background:#e4b45d;color:#24170f;padding:12px;margin:5px;border:0;border-radius:9px';b.onclick=async()=>{b.disabled=true;try{await f()}catch(e){status.textContent=e.message||String(e)}finally{b.disabled=false}};return b}
 function field(label,type='text'){const l=el('label',label),i=el('input');i.type=type;i.style.cssText='display:block;width:95%;padding:10px;margin:8px 0;color:#222;background:white';panel.append(l,i);return i}
 function check(r){if(r.error)throw r.error;return r.data}

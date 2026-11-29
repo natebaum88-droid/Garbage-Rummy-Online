@@ -34,7 +34,7 @@ table{width:100%;border-collapse:collapse}td,th{padding:3px;text-align:center}h1
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 
 <script>
-window.FamilyRooms={async join(code,host){return new Promise((resolve,reject)=>{let ws,ready=false,ever=false,delay=500;const callbacks={};const api={on(t,cb){(callbacks[t]??=[]).push(cb)},emit(t,data){if(!ready)return Promise.reject(Error('Disconnected'));ws.send(JSON.stringify({type:'event',event:t,data}));return Promise.resolve()}};function fire(t,data){for(const cb of callbacks[t]||[])cb({data,isMe:false})}function connect(){ws=new WebSocket((location.protocol==='https:'?'wss://':'ws://')+location.host+'/ws');ws.onopen=()=>ws.send(JSON.stringify({type:'join',code,host,key:tok}));ws.onmessage=e=>{let m;try{m=JSON.parse(e.data)}catch{return}if(m.type==='ready'){ready=true;delay=500;if(!ever){ever=true;resolve(api)}else{fire('reconnect',{});window.dispatchEvent(new Event('gr-reconnect'))}return}if(m.type==='event')fire(m.event,m.data);if(m.type==='error'&&!ever){reject(Error(m.message));ws.close()}};ws.onclose=()=>{ready=false;if(ever){fire('disconnect',{});setTimeout(connect,delay);delay=Math.min(10000,delay*2)}else reject(Error('Disconnected'))};}connect()})}};
+window.FamilyRooms={async join(code,host){return new Promise((resolve,reject)=>{let ws,ready=false,ever=false,closed=false,delay=500;const callbacks={};const api={close(){closed=true;ws?.close()},on(t,cb){(callbacks[t]??=[]).push(cb)},emit(t,data){if(!ready)return Promise.reject(Error('Disconnected'));ws.send(JSON.stringify({type:'event',event:t,data}));return Promise.resolve()}};function fire(t,data){for(const cb of callbacks[t]||[])cb({data,isMe:false})}function connect(){if(closed)return;ws=new WebSocket((location.protocol==='https:'?'wss://':'ws://')+location.host+'/ws');ws.onopen=()=>ws.send(JSON.stringify({type:'join',code,host,key:tok}));ws.onmessage=e=>{let m;try{m=JSON.parse(e.data)}catch{return}if(m.type==='ready'){ready=true;delay=500;if(!ever){ever=true;resolve(api)}else{fire('reconnect',{});window.dispatchEvent(new Event('gr-reconnect'))}return}if(m.type==='event')fire(m.event,m.data);if(m.type==='error'&&!ever){reject(Error(m.message));ws.close()}};ws.onclose=()=>{ready=false;if(closed)return;if(ever){fire('disconnect',{});setTimeout(connect,delay);delay=Math.min(10000,delay*2)}else reject(Error('Disconnected'))};}connect()})}};
 </script>
 <script>
 const SU=['♠','♥','♦','♣'],RK={11:'J',12:'Q',13:'K',14:'A'},BN=['Hank','Grandma Ellie','Cass','Cletus','Professor Reed','Timmy','Captain Jack','Buddy','Ace','Bishop','Cleo'];
@@ -574,8 +574,13 @@ function addTo(m){const c=sel;if(!(G.turn==me&&G.drawn&&G.down[me])){G.msg='You 
 // Discard controls: drag a card to discard, or tap card then tap discard pile.
 // ---- HUD ----
 const tot=s=>G.sc[s].reduce((a,b)=>a+b,0);
-function render(){const A=$('#hud');
- if(!G){A.innerHTML=`<div class="box"><h1>🃏 Garbage Rummy</h1><small>270° room · table and cards anchored in place · bots and friends · voice chat</small><input id="nm" value="${name}" maxlength="12" placeholder="Your name"><button data-a="solo">Play vs bots</button>${R?`<button data-a="host" class="g">Host online room</button><div style="display:flex;gap:6px"><input id="cd" value="${new URLSearchParams(location.search).get('room')||''}" placeholder="Room code" size="8" style="flex:1"><button data-a="join" class="g">Join</button></div>`:'<small>Online rooms are unavailable in this view.</small>'}</div>`;build3d();return}
+const saveKey='gr-saved-solo-v1';
+window.grGameStatus=()=>G?'game':'online';
+function resetGame(){if(joinT)clearInterval(joinT);joinT=null;room?.close();room=null;G=null;P={pile:[],disc:[]};isHost=false;pendingBuy=null;pend=null;sel=null;ord=[];privateMelds=[];selectedForPlay=[];render();window.grShowLivingRoom?.()}
+function saveSolo(){if(!G||room)return;try{localStorage.setItem(saveKey,JSON.stringify({G,P,ord,privateMelds,selectedForPlay,pendingBuy,remaining:Math.max(0,(G.buyUntil||0)-Date.now())}));alert('Game saved on this device.')}catch(e){alert('Save failed: '+e.message)}}
+function restoreSolo(){try{const v=JSON.parse(localStorage.getItem(saveKey));if(!v?.G||!v.P)return;G=v.G;P=v.P;G.pl.find(p=>!p.bot).k=tok;isHost=true;ord=v.ord||[];privateMelds=v.privateMelds||[];selectedForPlay=v.selectedForPlay||[];pendingBuy=v.pendingBuy||null;G.buyUntil=v.remaining?Date.now()+v.remaining:0;if(pendingBuy)pendingBuy.until=G.buyUntil;sync()}catch(e){alert('Could not restore game: '+e.message)}}
+function render(){const A=$('#hud');const menu=document.getElementById('gr-game-menu');if(menu)menu.hidden=!G;
+ if(!G){A.innerHTML=`<div class="box"><h1>🃏 Garbage Rummy</h1><small>270° room · table and cards anchored in place · bots and friends · voice chat</small><input id="nm" value="${name}" maxlength="12" placeholder="Your name"><button data-a="solo">Play vs bots</button>${localStorage.getItem(saveKey)?'<button data-a="resume-save" class="g">Resume saved game</button>':''}${R?`<button data-a="host" class="g">Host online room</button><div style="display:flex;gap:6px"><input id="cd" value="${new URLSearchParams(location.search).get('room')||''}" placeholder="Room code" size="8" style="flex:1"><button data-a="join" class="g">Join</button></div>`:'<small>Online rooms are unavailable in this view.</small>'}</div>`;build3d();return}
  me=G.pl.findIndex(p=>p.k==tok);
  if(G.down?.[me]||G.ph!=='play'){privateMelds=[];selectedForPlay=[];}
  if(G.ph=='lobby'){A.innerHTML=`<div class="box"><h1>${room?'Room '+code.toUpperCase():'Choose Opponents'}</h1><small>${room?'Share this website link with ?room=YOURCODE; friends tap Join.':'Choose how many computer opponents you want before starting.'}</small>${G.pl.map(p=>`<div>👤 ${p.name}</div>`).join('')}${isHost?`<div>${room?'Total players':'Computer opponents'}: <button class="g" data-a="n-">−</button> <strong>${room?G.n:G.n-1}</strong> <button class="g" data-a="n+">+</button> <small>${room?'(empty seats become bots)':'('+G.n+' players including you)'}</small></div><button data-a="start">Start game</button>`:'<small>Waiting for the host…</small>'}</div>`;build3d();return}
@@ -584,15 +589,10 @@ function render(){const A=$('#hud');
   const readyCount=G.ready.filter(Boolean).length;
   A.innerHTML=`<div class="bar"><span>Hand ${G.hn}/7</span><small>${G.hn===7?'run of 6 + two sets of 3 — NO DISCARD':'Arrange your cards before the opening flip'}</small></div>
   <div class="pl">${G.pl.map((p,i)=>`<div class="pc">${p.name}${i===me?' (you)':''} · ${G.ready[i]?'✓ READY':'Arranging cards'}</div>`).join('')}</div>
-  <div class="box" style="position:fixed;top:23%;left:12px;right:12px;max-width:580px;margin:auto;pointer-events:auto">
-  <h2>Get your hand ready</h2>
-  <div style="margin:10px 0;padding:12px;background:rgba(0,0,0,.55);border:1px solid #e9b94e;border-radius:12px;text-align:center">
-    <div style="font-size:12px;color:#f4d999;font-weight:700;letter-spacing:.07em">HAND ${G.hn} REQUIREMENTS</div>
-    <div style="font-size:17px;font-weight:800;color:#fff;margin:5px 0">${q.q.map(([t,n])=>(t==='s'?'Set':'Run')+' of '+n).join(' + ')}${q.d?' (runs must be different suits)':''}${G.hn===7?' — NO DISCARD':''}</div>
-    <div style="font-size:12px;color:#f5ddb1">${q.n} cards dealt · 2s are wild</div>
-  </div>
-  <small>The opening card will be flipped after everyone is ready (${readyCount}/${G.pl.length}).</small>
-  ${G.ready[me]?'<b>Waiting for the other players…</b>':'<button data-a="ready">READY — FLIP WHEN EVERYONE IS READY</button>'}</div>`;
+  <div style="pointer-events:auto;background:#24170fe8;border-radius:10px;padding:7px 10px;margin:4px 8px;text-align:center;font-size:12px">
+  <b>${q.q.map(([t,n])=>(t==='s'?'Set':'Run')+' of '+n).join(' + ')}${q.d?' · different suits':''}${G.hn===7?' · NO DISCARD':''}</b>
+  <div>${q.n} cards · 2s wild · Ready ${readyCount}/${G.pl.length}</div>
+  ${G.ready[me]?'<small>Waiting for other players…</small>':'<button data-a="ready" style="padding:7px;margin:3px 0">READY</button>'}</div>`;
   build3d();return;
  }
  let b='';
@@ -628,10 +628,11 @@ function send(a){a.k=tok;if(isHost)act(me,a);else if(room)room.emit('act',a).cat
 document.addEventListener('click',async e=>{
  const mm=e.target.closest('[data-m]');if(mm&&G){if(sel==null){G.msg='Select a card in your hand first, then tap a meld';render()}else addTo(+mm.dataset.m);return}
  const a=e.target.closest('[data-a]')?.dataset.a;if(!a)return;const nm=$('#nm');if(nm)name=nm.value.trim()||'Player';
- if(a=='ready'){send({t:'ready'})}
+ if(a==='resume-save'){restoreSolo()}
+ else if(a==='ready'){send({t:'ready'})}
  else if(a=='openingdraw'){send({t:'draw',f:'p'})}
  else if(a=='solo'){isHost=true;G={ph:'lobby',n:8,pl:[{k:tok,name}]};render()}
- else if(a=='host'||a=='join'){code=a=='host'?Math.random().toString(36).slice(2,8):($('#cd').value||'').trim().toLowerCase();if(!code)return;
+ else if(a=='host'||a=='join'){try{const profile=await window.grGetIdentity?.();if(profile?.name)name=profile.name}catch(e){alert('Could not load account: '+e.message);return}code=a=='host'?Math.random().toString(36).slice(2,8):($('#cd').value||'').trim().toLowerCase();if(!code)return;
   try{room=await R.join('rummy-'+code,a=='host');window.dispatchEvent(new CustomEvent('gr-room',{detail:{room,code,token:tok}}))}catch(x){alert('Could not open the room');return}
   room.on('disconnect',()=>{document.getElementById('gr-connection').textContent='Reconnecting…'});room.on('reconnect',()=>{document.getElementById('gr-connection').textContent='Connected';if(isHost)sync();else room.emit('act',{t:'hello',k:tok,name}).catch(()=>{})});
   if(a=='host'){isHost=true;G={ph:'lobby',n:8,pl:[{k:tok,name}]};
@@ -855,4 +856,8 @@ document.getElementById('leancontrol').oninput=e=>{lean=Number(e.target.value)};
  window.gr3dTick=()=>{};
 })();
 </script>
-<style>#faceTableBtn{position:fixed;bottom:19%;right:12px;z-index:1001;border:1px solid #e5bb72;border-radius:22px;background:#3b2018e8;color:#ffdf9b;padding:11px 16px;font:bold 14px system-ui;box-shadow:0 3px 15px #0008;display:none}</style><button id="faceTableBtn" type="button">↩ Face table</button><script>(function(){const b=document.getElementById('faceTableBtn');function tick(){if(typeof yawT==='number'&&typeof pitchT==='number'){const a=Math.abs(Math.atan2(Math.sin(yawT),Math.cos(yawT)));b.style.display=a>.15||Math.abs(pitchT+.62)>.24?'block':'none'}requestAnimationFrame(tick)}b.onclick=()=>{yawT=0;pitchT=-.62};tick()})();</script><script src="/voice.js"></script><script>if("serviceWorker" in navigator)navigator.serviceWorker.register("/sw.js").catch(()=>{});</script><script src="/social.js?v=account3"></script><script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script><script src="/account.js?v=account3"></script><script src="/house.js?v=menu2"></script></body></html>
+<style>#faceTableBtn{position:fixed;bottom:19%;right:12px;z-index:1001;border:1px solid #e5bb72;border-radius:22px;background:#3b2018e8;color:#ffdf9b;padding:11px 16px;font:bold 14px system-ui;box-shadow:0 3px 15px #0008;display:none}</style><button id="faceTableBtn" type="button">↩ Face table</button><script>(function(){const b=document.getElementById('faceTableBtn');function tick(){if(typeof yawT==='number'&&typeof pitchT==='number'){const a=Math.abs(Math.atan2(Math.sin(yawT),Math.cos(yawT)));b.style.display=a>.15||Math.abs(pitchT+.62)>.24?'block':'none'}requestAnimationFrame(tick)}b.onclick=()=>{yawT=0;pitchT=-.62};tick()})();</script><script src="/voice.js"></script><script>if("serviceWorker" in navigator)navigator.serviceWorker.register("/sw.js").catch(()=>{});</script><script src="/social.js?v=account3"></script><script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script><script src="/account.js?v=account3"></script><script src="/house.js?v=menu2"></script><button id="gr-game-menu" hidden style="position:fixed;right:8px;top:8px;z-index:1030;padding:6px 10px;background:#e4b45d;color:#24170f;border-radius:8px">☰ Game</button>
+<script>
+(()=>{const b=document.getElementById('gr-game-menu');b.onclick=()=>{const p=document.createElement('div');p.style.cssText='position:fixed;top:45px;right:8px;z-index:1400;background:#24170f;color:white;padding:12px;border-radius:12px';const add=(t,f)=>{const x=document.createElement('button');x.textContent=t;x.style.cssText='display:block;margin:6px;padding:10px';x.onclick=()=>{p.remove();f()};p.append(x)};add('Resume game',()=>{});if(!room&&G?.hn)add('Save game',saveSolo);if(isHost&&G?.hn)add('Restart game',()=>{if(confirm('Restart from hand 1?')){pend=null;sel=null;ord=[];startGame()}});add('Quit to living room',()=>{if(confirm('Quit this game? Unsaved progress may be lost.'))resetGame()});document.body.append(p)};})();
+</script>
+</body></html>

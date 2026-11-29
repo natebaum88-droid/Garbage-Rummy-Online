@@ -24,11 +24,11 @@ async function social(req,res){
  if(!r.ok)return reply(403,{error:'Could not read your account profile.'});
  const rows=await r.json();account={id:user.id,...rows[0]};
  }
- const id=crypto.createHash('sha256').update(token).digest('hex');let p=profiles.get(id);
+ const browserId=crypto.createHash('sha256').update(token).digest('hex');const linked=account&&[...profiles.values()].find(q=>q.accountId===account.id);const id=linked?.id||browserId;let p=profiles.get(id);
  if(!p){if(d.action!=='presence')return reply(403,{});p={id,name:'Player',friends:[],requests:[]};profiles.set(id,p);save()}
  if(p.accountId&&p.accountId!==account?.id)return reply(401,{error:'Sign in to your linked account.'});
  if(account){if([...profiles.values()].some(q=>q!==p&&q.accountId===account.id))return reply(409,{error:'This account is linked to another browser identity.'});p.accountId=account.id;p.username=account.username||null;save()}
- if(d.action==='presence'){const name=String(account?.display_name||d.name||'').trim().slice(0,24);if(name&&name!==p.name){p.name=name;save()}sessions.set(id,Date.now())}
+ if(d.action==='presence'){const name=String(account?.display_name||d.name||'').trim().slice(0,24);if(name&&name!==p.name){p.name=name;save()}sessions.set(id,Date.now());p.inGame=d.gameStatus==='game'}
  const code=q=>q.username||q.id.slice(0,12).toUpperCase();
  const matches=d.action==='requestCode'?[...profiles.values()].filter(q=>code(q).toLowerCase()===String(d.target||'').trim().toLowerCase()):[];
  const other=d.action==='requestCode'?(matches.length===1?matches[0]:null):profiles.get(d.target);
@@ -37,7 +37,7 @@ async function social(req,res){
  if(d.action==='accept'&&p.requests.includes(other.id)){p.requests=p.requests.filter(x=>x!==other.id);other.requests=other.requests.filter(x=>x!==id);if(!p.friends.includes(other.id))p.friends.push(other.id);if(!other.friends.includes(id))other.friends.push(id);save()}
  if(d.action==='decline'){p.requests=p.requests.filter(x=>x!==other.id);save()}
  if(d.action==='remove'){p.friends=p.friends.filter(x=>x!==other.id);other.friends=other.friends.filter(x=>x!==id);save()}}
- const players=[...profiles.values()].filter(q=>q!==p&&(Date.now()-(sessions.get(q.id)||0)<45000||p.friends.includes(q.id)||p.requests.includes(q.id)||q.requests.includes(id))).map(q=>({id:q.id,name:q.name,online:Date.now()-(sessions.get(q.id)||0)<45000,friend:p.friends.includes(q.id),incoming:p.requests.includes(q.id),pending:q.requests.includes(id)}));reply(200,{players,friendCode:code(p),name:p.name}); for(const r of rooms.values()) voicePolicies(r);
+ const players=[...profiles.values()].filter(q=>q!==p&&(Date.now()-(sessions.get(q.id)||0)<45000||p.friends.includes(q.id)||p.requests.includes(q.id)||q.requests.includes(id))).map(q=>({id:q.id,name:q.name,online:Date.now()-(sessions.get(q.id)||0)<45000,inGame:!!q.inGame,friend:p.friends.includes(q.id),incoming:p.requests.includes(q.id),pending:q.requests.includes(id)}));reply(200,{players,friendCode:code(p),name:p.name}); for(const r of rooms.values()) voicePolicies(r);
  }catch(e){console.error(e.message);reply(500,{error:'Social service unavailable'})}
 }
 types['/account.js']='application/javascript';
