@@ -9,8 +9,8 @@
 #cv{position:fixed;inset:0;width:100%;height:100%;touch-action:none;display:block}
 #hud{position:fixed;inset:0;pointer-events:none;display:flex;flex-direction:column;gap:6px;padding:calc(env(safe-area-inset-top,0px) + 8px) 8px 8px;max-width:640px;margin:auto}
 #hud button,#hud .pl,#hud .box,#hud input{pointer-events:auto}
-.bar{display:flex;justify-content:space-between;gap:8px;background:var(--pn);border-radius:10px;padding:6px 10px;font-weight:600}
-.pl{display:flex;gap:5px;overflow-x:auto}
+.bar{display:flex;align-items:center;flex-wrap:wrap;justify-content:space-between;gap:6px;background:var(--pn);border-radius:10px;padding:6px 10px;font-weight:600}
+.bar>small{flex:1 1 100%;white-space:normal;overflow-wrap:anywhere;line-height:1.3}.bar>.gr-inline-menu{margin:0;padding:5px 9px;width:auto;flex:none;font-size:13px;background:#e4b45d;color:#24170f;border-radius:8px}.pl{display:flex;gap:5px;overflow-x:auto}
 .av{width:22px;height:22px;border-radius:50%;object-fit:cover;vertical-align:middle;margin-right:4px}
 .pc{background:var(--pn);border-radius:9px;padding:3px 8px;font-size:12px;white-space:nowrap;border:2px solid transparent}.pc.t{border-color:var(--ac)}
 .mp2{display:flex;flex-direction:column;gap:4px;max-height:34vh;overflow:auto;pointer-events:auto;background:#0007;border-radius:10px;padding:6px}.mg{display:flex;flex-wrap:wrap;gap:6px}.mm.ok{outline:none}.mp2 .mc{font-size:16px;padding:2px 4px}
@@ -591,7 +591,7 @@ window.grGameStatus=()=>G?'game':'online';
 function resetGame(){if(joinT)clearInterval(joinT);joinT=null;room?.close();room=null;G=null;P={pile:[],disc:[]};isHost=false;pendingBuy=null;pend=null;sel=null;ord=[];privateMelds=[];selectedForPlay=[];render();window.grShowLivingRoom?.()}
 function saveSolo(){if(!G||room)return;try{localStorage.setItem(saveKey,JSON.stringify({G,P,ord,privateMelds,selectedForPlay,pendingBuy,remaining:Math.max(0,(G.buyUntil||0)-Date.now())}));alert('Game saved on this device.')}catch(e){alert('Save failed: '+e.message)}}
 function restoreSolo(){try{const v=JSON.parse(localStorage.getItem(saveKey));if(!v?.G||!v.P)return;G=v.G;P=v.P;G.pl.find(p=>!p.bot).k=tok;isHost=true;ord=v.ord||[];privateMelds=v.privateMelds||[];selectedForPlay=v.selectedForPlay||[];pendingBuy=v.pendingBuy||null;G.buyUntil=v.remaining?Date.now()+v.remaining:0;if(pendingBuy)pendingBuy.until=G.buyUntil;sync()}catch(e){alert('Could not restore game: '+e.message)}}
-function render(){const A=$('#hud');const menu=document.getElementById('gr-game-menu');if(menu)menu.hidden=!G;
+function render(){const A=$('#hud');const menu=document.getElementById('gr-game-menu');if(menu)menu.hidden=!G||G.ph!=='lobby';
  if(!G){A.innerHTML=`<div class="box"><h1>🃏 Garbage Rummy</h1><small>270° room · table and cards anchored in place · bots and friends · voice chat</small><input id="nm" value="${name}" maxlength="12" placeholder="Your name"><button data-a="solo">Play vs bots</button>${localStorage.getItem(saveKey)?'<button data-a="resume-save" class="g">Resume saved game</button>':''}${R?`<button data-a="host" class="g">Host online room</button><div style="display:flex;gap:6px"><input id="cd" value="${new URLSearchParams(location.search).get('room')||''}" placeholder="Room code" size="8" style="flex:1"><button data-a="join" class="g">Join</button></div>`:'<small>Online rooms are unavailable in this view.</small>'}</div>`;build3d();return}
  me=G.pl.findIndex(p=>p.k==tok);
  if(G.down?.[me]||G.ph!=='play'){privateMelds=[];selectedForPlay=[];}
@@ -599,7 +599,7 @@ function render(){const A=$('#hud');const menu=document.getElementById('gr-game-
  const q=H[G.hn],cur=G.turn==me;if(!(G.hands[me]||[]).includes(sel))sel=null;{const hh=G.hands[me]||[];grp=grp.filter(x=>hh.includes(x));gps=gps.map(g=>g.filter(x=>hh.includes(x))).filter(g=>g.length);if(G.down[me]||G.ph!='play')lm=false;if(!lm){grp=[];gps=[]}}
  if(G.ph==='ready'){
   const readyCount=G.ready.filter(Boolean).length;
-  A.innerHTML=`<div class="bar"><span>Hand ${G.hn}/7</span><small>${G.hn===7?'run of 6 + two sets of 3 — NO DISCARD':'Arrange your cards before the opening flip'}</small></div>
+  A.innerHTML=`<div class="bar"><span>Hand ${G.hn}/7</span><button type="button" class="gr-inline-menu" onclick="document.getElementById('gr-game-menu').click()">☰ Game</button><small>${G.hn===7?'run of 6 + two sets of 3 — NO DISCARD':'Arrange your cards before the opening flip'}</small></div>
   <div class="pl">${G.pl.map((p,i)=>`<div class="pc">${p.name}${i===me?' (you)':''} · ${G.ready[i]?'✓ READY':'Arranging cards'}</div>`).join('')}</div>
   <div style="pointer-events:auto;background:#24170fe8;border-radius:10px;padding:7px 10px;margin:4px 8px;text-align:center;font-size:12px">
   <b>${q.q.map(([t,n])=>(t==='s'?'Set':'Run')+' of '+n).join(' + ')}${q.d?' · different suits':''}${G.hn===7?' · NO DISCARD':''}</b>
@@ -628,7 +628,7 @@ function render(){const A=$('#hud');const menu=document.getElementById('gr-game-
  const privatePreview=privateMelds.length?`<div class="mp2" style="max-height:15vh"><small>Your private cards — only you can see these until Lay Down</small><div class="mg">${privateMelds.map((m,i)=>`<div class="mm"><small>Group ${i+1}</small><div>${m.ids.map(cc).join('')}</div><button data-a="undo-private-${i}" class="g" style="padding:3px 8px">Return to hand</button></div>`).join('')}</div></div>`:'';
  const mh=G.melds.length?'<div class="mp">'+G.melds.map((m,i)=>`<div class="mm" data-m="${i}"><small>${G.pl[m.o].name}</small><div>${m.ids.map(c=>`<span class="mc ${[1,2].includes(su(c))?'r':''} ${''}">${RK[rk(c)]||rk(c)}${SU[su(c)]}</span>`).join('')}</div></div>`).join('')+'</div>':'';
  const need=q.q.map(([t,n])=>(t=='s'?'set':'run')+' of '+n).join(' + ')+(q.d?' (diff. suits)':'')+(G.hn===7?' — NO DISCARD':'');
- A.innerHTML=`<div class="bar"><span>Hand ${G.hn}/7</span><small style="font-weight:400">${need}</small></div>
+ A.innerHTML=`<div class="bar"><span>Hand ${G.hn}/7</span><button type="button" class="gr-inline-menu" onclick="document.getElementById('gr-game-menu').click()">☰ Game</button><small style="font-weight:400">${need}</small></div>
  <div class="pl">${G.pl.map((p,s)=>`<div class="pc ${G.turn==s&&G.ph=='play'?'t':''}">${AV[p.name]?`<img class="av" src="${AV[p.name]}">`:''}${p.name}${s==me?' (you)':''} · ${G.hands[s].length}🂠 ${G.down[s]?'✓':''} · ${tot(s)}</div>`).join('')}</div>
  <div class="msg">${G.buyUntil&&Date.now()<G.buyUntil?'Buy window — '+Math.ceil((G.buyUntil-Date.now())/1000)+'s remaining':(G.msg||(G.ph=='play'?G.pl[G.turn].name+'’s turn':''))}</div>${b?'<div class="play-row">'+b+'</div>':''}${spotlight}${privatePreview}${mhx()}
  ${G.ph!='play'?`<div class="box" style="position:fixed;inset:18% 12px auto;max-width:600px"><h1>${G.ph=='over'?'Final scores':'Hand '+G.hn+' over'}</h1><table><tr><th></th><th>Hand</th><th>Total</th></tr>${G.pl.map((p,s)=>`<tr><td>${p.name}</td><td>${G.sc[s][G.hn-1]}</td><td>${tot(s)}</td></tr>`).join('')}</table>${G.ph=='over'?`<b>Winner: ${G.pl.map((p,s)=>[tot(s),p.name]).sort((a,b)=>a[0]-b[0])[0][1]} 🏆</b>`:isHost?'<button data-a="next">Next hand</button>':'<small>Waiting for host…</small>'}</div>`:''}`;
