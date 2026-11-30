@@ -107,7 +107,7 @@ function pd(){if(!P.pile.length&&P.disc.length>1){const t=P.disc.pop();P.pile=sh
 function deal(hn){pend=null;botBuyKey='';botBuyOffers=[];staging=[];stageGroups=[];privateMelds=[];selectedForPlay=[];const N=G.pl.length,nd=Math.ceil(N/2),d=[];for(let i=0;i<nd*52;i++)d.push(i);shuf(d);
  G.hands=G.pl.map(()=>d.splice(0,H[hn].n));P.pile=d;let t;for(;;){t=P.pile.pop();if(!wild(t))break;P.pile.splice(Math.floor(Math.random()*(P.pile.length+1)),0,t)}
  P.disc=[];G.waitingOpeningCard=t;G.ready=G.pl.map(p=>!!p.bot);G.melds=[];G.down=G.pl.map(()=>0);G.turn=(hn-1)%N;G.drawn=0;G.open=1;G.buyUntil=0;pendingBuy=null;G.lastDiscarder=-1;G.openBuyer=-1;G.openingDrawPending=0;G.hn=hn;G.ph='ready';G.msg='Arrange your cards, then tap READY. The opening card stays hidden until everyone is ready.';sync()}
-function startGame(){let i=0;while(G.pl.length<G.n){const botName=BN[i%BN.length]||('Bot '+(i+1));G.pl.push({k:'b'+i,name:botName,bot:1});i++} G.sc=G.pl.map(()=>[]);deal(1)}
+function startGame(){G.statsGameId=crypto.randomUUID();let i=0;while(G.pl.length<G.n){const botName=BN[i%BN.length]||('Bot '+(i+1));G.pl.push({k:'b'+i,name:botName,bot:1});i++} G.sc=G.pl.map(()=>[]);deal(1)}
 function endHand(w){G.pl.forEach((p,s)=>G.sc[s].push(G.hands[s].reduce((a,c)=>a+pts(c),0)));G.ph=G.hn==7?'over':'end';G.w=w;G.msg=G.pl[w].name+' went out!';ev(w,'out')}
 function mk(ids,t,n){if(!Array.isArray(ids)||ids.length<n||ids.some(x=>!Number.isInteger(x)))return null;
  if(t=='s'){const nat=ids.filter(x=>!wild(x));if(nat.some(x=>rk(x)!=rk(nat[0])))return null;return{k:'s',r:nat.length?rk(nat[0]):null,ids}}
@@ -589,6 +589,14 @@ function addTo(m){const c=sel;if(!(G.turn==me&&G.drawn&&G.down[me])){G.msg='You 
 // Discard controls: drag a card to discard, or tap card then tap discard pile.
 // ---- HUD ----
 const tot=s=>G.sc[s].reduce((a,b)=>a+b,0);
+let statsState=new Map();
+function saveFinalStats(){
+ if(!G?.statsGameId||me<0||G.ph!=='over')return;
+ const id=G.statsGameId, score=tot(me), won=score===Math.min(...G.pl.map((_,i)=>tot(i))), mode=room?'multiplayer':'solo';
+ if(statsState.has(id))return;
+ statsState.set(id,'Saving statistics…');
+ Promise.resolve().then(()=>{if(!window.grRecordResult)throw Error('Account service not loaded');return window.grRecordResult(id,score,won,mode)}).then(saved=>statsState.set(id,saved?'Statistics saved.':'Sign in to record statistics.')).catch(e=>statsState.set(id,'Save failed: '+(e.message||e))).finally(()=>{if(G?.statsGameId===id&&G.ph==='over')render()});
+}
 const saveKey='gr-saved-solo-v1';
 window.grGameStatus=()=>G?'game':'online';
 function resetGame(){if(joinT)clearInterval(joinT);joinT=null;room?.close();room=null;G=null;P={pile:[],disc:[]};isHost=false;pendingBuy=null;pend=null;sel=null;ord=[];privateMelds=[];selectedForPlay=[];render();window.grShowLivingRoom?.()}
@@ -597,6 +605,7 @@ function restoreSolo(){try{const v=JSON.parse(localStorage.getItem(saveKey));if(
 function render(){const A=$('#hud');const menu=document.getElementById('gr-game-menu');if(menu)menu.hidden=!G||G.ph!=='lobby';
  if(!G){A.innerHTML=`<div class="box"><h1>🃏 Garbage Rummy</h1><small>270° room · table and cards anchored in place · bots and friends · voice chat</small><input id="nm" value="${name}" maxlength="12" placeholder="Your name"><button data-a="solo">Play vs bots</button>${localStorage.getItem(saveKey)?'<button data-a="resume-save" class="g">Resume saved game</button>':''}${R?`<button data-a="host" class="g">Host online room</button><div style="display:flex;gap:6px"><input id="cd" value="${new URLSearchParams(location.search).get('room')||''}" placeholder="Room code" size="8" style="flex:1"><button data-a="join" class="g">Join</button></div>`:'<small>Online rooms are unavailable in this view.</small>'}</div>`;build3d();return}
  me=G.pl.findIndex(p=>p.k==tok);
+ if(G.ph==='over')saveFinalStats();
  if(G.down?.[me]||G.ph!=='play'){privateMelds=[];selectedForPlay=[];}
  if(G.ph=='lobby'){A.innerHTML=`<div class="box"><h1>${room?'Room '+code.toUpperCase():'Choose Opponents'}</h1><small>${room?'Share this website link with ?room=YOURCODE; friends tap Join.':'Choose how many computer opponents you want before starting.'}</small>${G.pl.map(p=>`<div>👤 ${p.name}</div>`).join('')}${isHost?`<div>${room?'Total players':'Computer opponents'}: <button class="g" data-a="n-">−</button> <strong>${room?G.n:G.n-1}</strong> <button class="g" data-a="n+">+</button> <small>${room?'(empty seats become bots)':'('+G.n+' players including you)'}</small></div><button data-a="start">Start game</button>`:'<small>Waiting for the host…</small>'}</div>`;build3d();return}
  const q=H[G.hn],cur=G.turn==me;if(!(G.hands[me]||[]).includes(sel))sel=null;{const hh=G.hands[me]||[];grp=grp.filter(x=>hh.includes(x));gps=gps.map(g=>g.filter(x=>hh.includes(x))).filter(g=>g.length);if(G.down[me]||G.ph!='play')lm=false;if(!lm){grp=[];gps=[]}}
@@ -634,7 +643,8 @@ function render(){const A=$('#hud');const menu=document.getElementById('gr-game-
  A.innerHTML=`<div class="bar"><span>Hand ${G.hn}/7</span><button type="button" class="gr-inline-menu" onclick="document.getElementById('gr-game-menu').click()">☰ Game</button><small style="font-weight:400">${need}</small></div>
  <div class="pl">${G.pl.map((p,s)=>`<div class="pc ${G.turn==s&&G.ph=='play'?'t':''}">${AV[p.name]?`<img class="av" src="${AV[p.name]}">`:''}${p.name}${s==me?' (you)':''} · ${G.hands[s].length}🂠 ${G.down[s]?'✓':''} · ${tot(s)}</div>`).join('')}</div>
  <div class="msg">${G.buyUntil&&Date.now()<G.buyUntil?'Buy window — '+Math.ceil((G.buyUntil-Date.now())/1000)+'s remaining':(G.msg||(G.ph=='play'?G.pl[G.turn].name+'’s turn':''))}</div>${b?'<div class="play-row">'+b+'</div>':''}${spotlight}${privatePreview}${mhx()}
- ${G.ph!='play'?`<div class="box" style="position:fixed;inset:18% 12px auto;max-width:600px"><h1>${G.ph=='over'?'Final scores':'Hand '+G.hn+' over'}</h1><table><tr><th></th><th>Hand</th><th>Total</th></tr>${G.pl.map((p,s)=>`<tr><td>${p.name}</td><td>${G.sc[s][G.hn-1]}</td><td>${tot(s)}</td></tr>`).join('')}</table>${G.ph=='over'?`<b>Winner: ${G.pl.map((p,s)=>[tot(s),p.name]).sort((a,b)=>a[0]-b[0])[0][1]} 🏆</b>`:isHost?'<button data-a="next">Next hand</button>':'<small>Waiting for host…</small>'}</div>`:''}`;
+ ${G.ph!='play'?`<div class="box" style="position:fixed;inset:18% 12px auto;max-width:600px"><h1>${G.ph=='over'?'Final scores':'Hand '+G.hn+' over'}</h1><table><tr><th></th><th>Hand</th><th>Total</th></tr>${G.pl.map((p,s)=>`<tr><td>${p.name}</td><td>${G.sc[s][G.hn-1]}</td><td>${tot(s)}</td></tr>`).join('')}</table>${G.ph=='over'?`<b>Winner: ${G.pl.map((p,s)=>[tot(s),p.name]).sort((a,b)=>a[0]-b[0])[0][1]} 🏆</b><small id="gr-stats-status"></small><button data-a="retry-stats" class="g">Retry saving statistics</button><button data-a="return-living">Return to living room</button><button data-a="play-again" class="g">Play again</button>`:isHost?'<button data-a="next">Next hand</button>':'<small>Waiting for host…</small>'}</div>`:''}`;
+ const st=document.getElementById('gr-stats-status');if(st)st.textContent=statsState.get(G.statsGameId)||'Statistics unavailable for this older game.';
  build3d()}
 let showM=true;
 function mhx(){if(!G.melds.length)return'';if(!showM)return'<button data-a="tm" class="g" style="align-self:center;pointer-events:auto">Show melds ▾</button>';
@@ -654,7 +664,9 @@ window.grOpenOnlineRoom=async(host,requestedCode)=>{if(grOpening||G||room)throw 
 document.addEventListener('click',async e=>{
  const mm=e.target.closest('[data-m]');if(mm&&G){if(sel==null){G.msg='Select a card in your hand first, then tap a meld';render()}else addTo(+mm.dataset.m);return}
  const a=e.target.closest('[data-a]')?.dataset.a;if(!a)return;const nm=$('#nm');if(nm)name=nm.value.trim()||'Player';
- if(a==='resume-save'){restoreSolo()}
+ if(a==='return-living'||a==='play-again'){if(statsState.get(G?.statsGameId)==='Saving statistics…'){alert('Please wait for statistics to finish saving.');return}const online=!!room;resetGame();if(a==='play-again'&&!online){isHost=true;G={ph:'lobby',n:8,pl:[{k:tok,name}]};window.grEnterGameRoom?.();render()}}
+ else if(a==='retry-stats'){if(statsState.get(G?.statsGameId)!=='Saving statistics…'){statsState.delete(G?.statsGameId);render()}}
+ else if(a==='resume-save'){restoreSolo()}
  else if(a==='ready'){send({t:'ready'})}
  else if(a=='openingdraw'){send({t:'draw',f:'p'})}
  else if(a=='solo'){isHost=true;G={ph:'lobby',n:8,pl:[{k:tok,name}]};render()}
@@ -876,7 +888,7 @@ document.getElementById('leancontrol').oninput=e=>{lean=Number(e.target.value)};
  window.gr3dTick=()=>{};
 })();
 </script>
-<style>#faceTableBtn{position:fixed;bottom:19%;right:12px;z-index:1001;border:1px solid #e5bb72;border-radius:22px;background:#3b2018e8;color:#ffdf9b;padding:11px 16px;font:bold 14px system-ui;box-shadow:0 3px 15px #0008;display:none}</style><button id="faceTableBtn" type="button">↩ Face table</button><script>(function(){const b=document.getElementById('faceTableBtn');function tick(){if(typeof yawT==='number'&&typeof pitchT==='number'){const a=Math.abs(Math.atan2(Math.sin(yawT),Math.cos(yawT)));b.style.display=a>.15||Math.abs(pitchT+.62)>.24?'block':'none'}requestAnimationFrame(tick)}b.onclick=()=>{yawT=0;pitchT=-.62};tick()})();</script><script src="/voice.js"></script><script>if("serviceWorker" in navigator)navigator.serviceWorker.register("/sw.js").catch(()=>{});</script><script src="/social.js?v=account3"></script><script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script><script src="/account.js?v=account3"></script><script src="/house.js?v=menu2"></script><button id="gr-game-menu" hidden style="position:fixed;right:8px;top:8px;z-index:1030;padding:6px 10px;background:#e4b45d;color:#24170f;border-radius:8px">☰ Game</button>
+<style>#faceTableBtn{position:fixed;bottom:19%;right:12px;z-index:1001;border:1px solid #e5bb72;border-radius:22px;background:#3b2018e8;color:#ffdf9b;padding:11px 16px;font:bold 14px system-ui;box-shadow:0 3px 15px #0008;display:none}</style><button id="faceTableBtn" type="button">↩ Face table</button><script>(function(){const b=document.getElementById('faceTableBtn');function tick(){if(typeof yawT==='number'&&typeof pitchT==='number'){const a=Math.abs(Math.atan2(Math.sin(yawT),Math.cos(yawT)));b.style.display=a>.15||Math.abs(pitchT+.62)>.24?'block':'none'}requestAnimationFrame(tick)}b.onclick=()=>{yawT=0;pitchT=-.62};tick()})();</script><script src="/voice.js"></script><script>if("serviceWorker" in navigator)navigator.serviceWorker.register("/sw.js").catch(()=>{});</script><script src="/social.js?v=account3"></script><script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script><script src="/account.js?v=stats1"></script><script src="/house.js?v=menu2"></script><button id="gr-game-menu" hidden style="position:fixed;right:8px;top:8px;z-index:1030;padding:6px 10px;background:#e4b45d;color:#24170f;border-radius:8px">☰ Game</button>
 <script>
 (()=>{const b=document.getElementById('gr-game-menu');b.onclick=()=>{const p=document.createElement('div');p.style.cssText='position:fixed;top:45px;right:8px;z-index:1400;background:#24170f;color:white;padding:12px;border-radius:12px';const add=(t,f)=>{const x=document.createElement('button');x.textContent=t;x.style.cssText='display:block;margin:6px;padding:10px';x.onclick=()=>{p.remove();f()};p.append(x)};add('Resume game',()=>{});if(!room&&G?.hn)add('Save game',saveSolo);if(isHost&&G?.hn)add('Restart game',()=>{if(confirm('Restart from hand 1?')){pend=null;sel=null;ord=[];startGame()}});add('Quit to living room',()=>{if(confirm('Quit this game? Unsaved progress may be lost.'))resetGame()});document.body.append(p)};})();
 </script>
