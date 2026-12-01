@@ -419,7 +419,7 @@ function fig(g,s,p){const sk=mat(SK[(s*3+1)%5],.65),hr=mat(HR[(s*5+2)%6],.9),shc
 function syncOrder(){const h=((G&&G.hands&&G.hands[me])||[]).filter(x=>!privateMelds.some(m=>m.ids.includes(x)));ord=ord.filter(x=>h.includes(x));h.forEach(x=>{if(!ord.includes(x))ord.push(x)});
  for(const id in hp)if(!ord.includes(+id)){handG.remove(hp[id]);delete hp[id]}
  ord.forEach(id=>{if(hp[id])return;const pv=new THREE.Object3D(),m=card(id);m.rotation.x=Math.PI/2;m.position.y=CH/2;m.userData.id=id;pv.add(m);pv.position.set(0,-.25,0);handG.add(pv);hp[id]=pv})}
-function labelPlane(words,w,h){const c=document.createElement('canvas');c.width=256;c.height=256;const q=c.getContext('2d');q.fillStyle='#f8ddb0';q.font='bold 36px system-ui';q.textAlign='center';words.split('\n').forEach((line,i)=>q.fillText(line,128,105+i*48));const t=new THREE.CanvasTexture(c);const o=new THREE.Mesh(new THREE.PlaneGeometry(w,h),new THREE.MeshBasicMaterial({map:t,transparent:true,depthTest:false,side:THREE.DoubleSide}));o.rotation.x=-Math.PI/2;return o}
+function labelPlane(words,w,h){const c=document.createElement('canvas');c.width=256;c.height=256;const q=c.getContext('2d');q.fillStyle='#f8ddb0';q.font='bold 36px system-ui';q.textAlign='center';words.split('\n').forEach((line,i)=>q.fillText(line,128,105+i*48));const t=new THREE.CanvasTexture(c);const o=new THREE.Mesh(new THREE.PlaneGeometry(w,h),new THREE.MeshBasicMaterial({map:t,transparent:true,depthTest:true,depthWrite:false,side:THREE.DoubleSide}));o.rotation.x=-Math.PI/2;return o}
 function build3d(){const live=G&&G.hands&&G.ph!='lobby'&&me>=0;
  const key=live?G.pl.map(p=>p.name).join()+me:'';
  if(key!=seatKey){seatKey=key;clr(seatG);HEADS.length=0;ANIM.length=0;SEATG.length=0;if(live)G.pl.forEach((p,s)=>{const th=ang(s),g=new THREE.Group();g.position.set(Math.sin(th)*seatRadius(),0,Math.cos(th)*seatRadius());g.rotation.y=th;seatG.add(g);
@@ -458,7 +458,7 @@ function build3d(){const live=G&&G.hands&&G.ph!='lobby'&&me>=0;
  padBorder.position.set(.22,.749,-.18);dyn.add(padBorder);padBorder.visible=true;
  discardCards.forEach((id,i)=>{const c=card(id);c.scale.set(1.9,1,1.9);c.position.set(.22,.774+i*.003,-.18);c.rotation.y=0;c.userData.pile='d';dyn.add(c);c.visible=true});
  // When no card is present, show an empty discard slot instead of silently hiding it.
- if(!discardCards.length){const empty=labelPlane('DISCARD\nEMPTY',.39,.42);empty.position.set(.22,.765,-.18);empty.userData.pile='d';dyn.add(empty);empty.visible=true}
+ if(!discardCards.length){const empty=labelPlane('DISCARD\nEMPTY',.39,.42);empty.position.set(.22,.779,-.18);empty.userData.pile='d';dyn.add(empty);empty.visible=true}
  const drawHit=new THREE.Mesh(new THREE.BoxGeometry(.22,.016,.28),new THREE.MeshBasicMaterial({visible:false}));drawHit.position.set(-.22,.79,-.18);drawHit.userData.pile='p';dyn.add(drawHit);
 
  // Public melds must sit ABOVE the wood surface (wood is at y=.772).
