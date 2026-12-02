@@ -3,7 +3,13 @@ const WebSocket=require('ws');
 const PORT=Number(process.env.PORT||3000),rooms=new Map();
 const types={'/':'text/html; charset=utf-8','/index.html':'text/html; charset=utf-8','/voice.js':'application/javascript','/sw.js':'application/javascript','/manifest.webmanifest':'application/manifest+json','/icon.svg':'image/svg+xml','/icon-192.png':'image/png','/icon-512.png':'image/png'};
 const crypto=require('crypto');
-const profiles=new Map(), sessions=new Map(), invites=new Map();
+const profiles=new Map(), sessions=new Map(), invites=new Map(), parties=new Map(), partyOf=new Map();
+const db=process.env.SUPABASE_SERVICE_ROLE_KEY;
+const dbUrl="https://yyqsuopqndafiblicngm.supabase.co/rest/v1/gr_social_snapshot";
+const dbHeaders={apikey:db,Authorization:"Bearer "+db,"Content-Type":"application/json"};
+async function loadCloud(){if(!db)throw Error("Configure SUPABASE_SERVICE_ROLE_KEY");const r=await fetch(dbUrl+"?id=eq.1&select=data",{headers:dbHeaders});if(!r.ok)throw Error("Social database unavailable");const rows=await r.json();if(rows.length){profiles.clear();for(const p of rows[0].data)profiles.set(p.id,p)}else await saveCloud()}
+async function saveCloud(){const r=await fetch(dbUrl,{method:"POST",headers:{...dbHeaders,Prefer:"resolution=merge-duplicates"},body:JSON.stringify({id:1,data:[...profiles.values()]})});if(!r.ok)throw Error("Social database write failed")}
+let socialQueue=Promise.resolve(),loaded=false;
 const store=process.env.SOCIAL_STORE||path.join(__dirname,'social-data.json');
 try{for(const p of JSON.parse(fs.readFileSync(store,'utf8')))profiles.set(p.id,p)}catch(e){if(e.code!=='ENOENT')console.error('Social storage:',e.message)}
 function save(){fs.writeFileSync(store+'.tmp',JSON.stringify([...profiles.values()]));fs.renameSync(store+'.tmp',store)}
@@ -11,6 +17,7 @@ async function social(req,res){
  const reply=(status,data)=>{res.writeHead(status,{'Content-Type':'application/json','Cache-Control':'no-store'});res.end(JSON.stringify(data))};
  try{
  if(req.method!=='POST')return reply(405,{});
+ if(!loaded){await loadCloud();loaded=true}
  let raw='';for await(const chunk of req){raw+=chunk;if(raw.length>8192)return reply(413,{})}
  const d=JSON.parse(raw), token=d.token;
  if(typeof token!=='string'||!/^[a-f0-9]{64}$/.test(token))return reply(400,{error:'Invalid identity'});
@@ -37,16 +44,29 @@ async function social(req,res){
  if(d.action==='accept'&&p.requests.includes(other.id)){p.requests=p.requests.filter(x=>x!==other.id);other.requests=other.requests.filter(x=>x!==id);if(!p.friends.includes(other.id))p.friends.push(other.id);if(!other.friends.includes(id))other.friends.push(id);save()}
  if(d.action==='decline'){p.requests=p.requests.filter(x=>x!==other.id);save()}
  if(d.action==='remove'){p.friends=p.friends.filter(x=>x!==other.id);other.friends=other.friends.filter(x=>x!==id);save()}}
- for(const [key,v] of invites)if(Date.now()-v.created>600000||!rooms.has('rummy-'+v.code))invites.delete(key);
+ for(const [key,v] of invites)if(Date.now()-v.created>600000)invites.delete(key);
+ let party=parties.get(partyOf.get(id));
  if(d.action==='invite'){
   if(!other||!p.friends.includes(other.id)||!other.friends.includes(id))return reply(403,{error:'Only accepted friends can be invited.'});
-  const r=rooms.get('rummy-'+String(d.roomCode||''));if(!r||r.hostKey!==d.seat||r.host.readyState!==WebSocket.OPEN)return reply(400,{error:'Create a waiting room first.'});
-  if(Date.now()-(sessions.get(other.id)||0)>=45000||other.inGame)return reply(409,{error:'Friend is not available.'});
-  const key=id+':'+other.id;invites.set(key,{key,from:id,to:other.id,code:d.roomCode,created:Date.now()});
+  if(party?.launched)return reply(409,{error:'Game already launching.'});
+  if(!party){party={id:crypto.randomUUID(),members:[id],accepted:[],host:id};parties.set(party.id,party);partyOf.set(id,party.id)}
+  if(party.members.includes(other.id))return reply(409,{error:'Already in group.'});
+  const key=id+':'+other.id;invites.set(key,{key,from:id,to:other.id,party:party.id,created:Date.now()});
+ }
+ if(d.action==='acceptInvite'){
+  const v=invites.get(d.target), group=parties.get(v?.party);
+  if(!v||v.to!==id||!group||group.launched||!p.friends.includes(v.from))return reply(409,{error:'Invitation expired.'});
+  if(party&&party!==group)return reply(409,{error:'Leave your current group first.'});
+  if(!group.members.includes(id)){if(group.members.length>=16)return reply(409,{error:'Group full.'});group.members.push(id);group.accepted.push({from:v.from,seq:group.accepted.length});partyOf.set(id,group.id)}
+  party=group;invites.delete(v.key);
  }
  if(d.action==='dismissInvite'){const v=invites.get(d.target);if(v?.to===id)invites.delete(d.target)}
- const incomingInvites=[...invites.values()].filter(v=>v.to===id&&p.friends.includes(v.from)).map(v=>({key:v.key,code:v.code,name:profiles.get(v.from)?.name||'Friend'}));
- const players=[...profiles.values()].filter(q=>q!==p&&(Date.now()-(sessions.get(q.id)||0)<45000||p.friends.includes(q.id)||p.requests.includes(q.id)||q.requests.includes(id))).map(q=>({id:q.id,name:q.name,online:Date.now()-(sessions.get(q.id)||0)<45000,inGame:Date.now()-(sessions.get(q.id)||0)<45000&&!!q.inGame,friend:p.friends.includes(q.id),incoming:p.requests.includes(q.id),pending:q.requests.includes(id)}));reply(200,{players,invites:incomingInvites,friendCode:code(p),name:p.name}); for(const r of rooms.values()) voicePolicies(r);
+ if(d.action==='leaveParty'&&party){party.members=party.members.filter(x=>x!==id);partyOf.delete(id);party=null}
+ if(party&&!party.launched){const rank=x=>party.accepted.filter(v=>v.from===x);party.host=[...party.members].sort((a,b)=>rank(b).length-rank(a).length||(rank(a)[0]?.seq??Infinity)-(rank(b)[0]?.seq??Infinity))[0];}
+ if(d.action==='launchParty'){if(!party||party.host!==id||party.launched)return reply(403,{error:'Only elected host can start.'});party.launched=true;party.code=crypto.randomBytes(4).toString('hex')}
+ const incomingInvites=[...invites.values()].filter(v=>v.to===id&&p.friends.includes(v.from)&&!parties.get(v.party)?.launched).map(v=>({key:v.key,name:profiles.get(v.from)?.name||'Friend'}));
+ const groupInfo=party?{id:party.id,host:party.host===id,members:party.members.map(x=>profiles.get(x)?.name||'Player'),hostName:profiles.get(party.host)?.name,code:party.code,ready:!!rooms.get('rummy-'+party.code)}:null;
+ const players=[...profiles.values()].filter(q=>q!==p&&(Date.now()-(sessions.get(q.id)||0)<45000||p.friends.includes(q.id)||p.requests.includes(q.id)||q.requests.includes(id))).map(q=>({id:q.id,name:q.name,online:Date.now()-(sessions.get(q.id)||0)<45000,inGame:Date.now()-(sessions.get(q.id)||0)<45000&&!!q.inGame,friend:p.friends.includes(q.id),incoming:p.requests.includes(q.id),pending:q.requests.includes(id)}));await saveCloud();reply(200,{players,invites:incomingInvites,friendCode:code(p),name:p.name,party:groupInfo}); for(const r of rooms.values()) voicePolicies(r);
  }catch(e){console.error(e.message);reply(500,{error:'Social service unavailable'})}
 }
 types['/account.js']='application/javascript';
@@ -55,7 +75,7 @@ types['/livingroom.png']='image/png';types['/house.js']='application/javascript'
 const server=http.createServer((req,res)=>{
  const pathname=new URL(req.url,'http://localhost').pathname;
  if(pathname==='/api/ice'){let iceServers=[{urls:'stun:stun.l.google.com:19302'}];try{if(process.env.TURN_URL&&process.env.TURN_SECRET){const username=Math.floor(Date.now()/1000+3600)+':rummy';iceServers.push({urls:process.env.TURN_URL.split(','),username,credential:crypto.createHmac('sha1',process.env.TURN_SECRET).update(username).digest('base64')})}}catch{};res.writeHead(200,{'Content-Type':'application/json','Cache-Control':'no-store'});return res.end(JSON.stringify({iceServers}))}
- if(pathname==='/api/social')return social(req,res);
+ if(pathname==='/api/social'){socialQueue=socialQueue.then(()=>social(req,res)).catch(console.error);return}
  const file=pathname==='/'?'index.html':pathname.slice(1);
  if(!Object.hasOwn(types,pathname)){res.writeHead(404);return res.end('Not found')}
  fs.readFile(path.join(__dirname,file),(err,data)=>{if(err){res.writeHead(404);return res.end('Not found')};res.writeHead(200,{'Content-Type':types[pathname],'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'});res.end(data)});
