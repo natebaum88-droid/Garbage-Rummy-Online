@@ -46,7 +46,7 @@ async function social(req,res){
  }
  if(d.action==='dismissInvite'){const v=invites.get(d.target);if(v?.to===id)invites.delete(d.target)}
  const incomingInvites=[...invites.values()].filter(v=>v.to===id&&p.friends.includes(v.from)).map(v=>({key:v.key,code:v.code,name:profiles.get(v.from)?.name||'Friend'}));
- const players=[...profiles.values()].filter(q=>q!==p&&(Date.now()-(sessions.get(q.id)||0)<45000||p.friends.includes(q.id)||p.requests.includes(q.id)||q.requests.includes(id))).map(q=>({id:q.id,name:q.name,online:Date.now()-(sessions.get(q.id)||0)<45000,inGame:!!q.inGame,friend:p.friends.includes(q.id),incoming:p.requests.includes(q.id),pending:q.requests.includes(id)}));reply(200,{players,invites:incomingInvites,friendCode:code(p),name:p.name}); for(const r of rooms.values()) voicePolicies(r);
+ const players=[...profiles.values()].filter(q=>q!==p&&(Date.now()-(sessions.get(q.id)||0)<45000||p.friends.includes(q.id)||p.requests.includes(q.id)||q.requests.includes(id))).map(q=>({id:q.id,name:q.name,online:Date.now()-(sessions.get(q.id)||0)<45000,inGame:Date.now()-(sessions.get(q.id)||0)<45000&&!!q.inGame,friend:p.friends.includes(q.id),incoming:p.requests.includes(q.id),pending:q.requests.includes(id)}));reply(200,{players,invites:incomingInvites,friendCode:code(p),name:p.name}); for(const r of rooms.values()) voicePolicies(r);
  }catch(e){console.error(e.message);reply(500,{error:'Social service unavailable'})}
 }
 types['/account.js']='application/javascript';
@@ -54,6 +54,7 @@ types['/social.js']='application/javascript';
 types['/livingroom.png']='image/png';types['/house.js']='application/javascript';
 const server=http.createServer((req,res)=>{
  const pathname=new URL(req.url,'http://localhost').pathname;
+ if(pathname==='/api/ice'){let iceServers=[{urls:'stun:stun.l.google.com:19302'}];try{if(process.env.TURN_URL&&process.env.TURN_SECRET){const username=Math.floor(Date.now()/1000+3600)+':rummy';iceServers.push({urls:process.env.TURN_URL.split(','),username,credential:crypto.createHmac('sha1',process.env.TURN_SECRET).update(username).digest('base64')})}}catch{};res.writeHead(200,{'Content-Type':'application/json','Cache-Control':'no-store'});return res.end(JSON.stringify({iceServers}))}
  if(pathname==='/api/social')return social(req,res);
  const file=pathname==='/'?'index.html':pathname.slice(1);
  if(!Object.hasOwn(types,pathname)){res.writeHead(404);return res.end('Not found')}
