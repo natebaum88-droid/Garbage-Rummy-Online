@@ -99,10 +99,18 @@ wss.on('connection',ws=>{
    room=rooms.get(code);
    if(m.host){if(room&&room.hostKey!==m.key)return send(ws,{type:'error',message:'Room already exists'});if(!room){room={host:ws,hostKey:m.key,clients:new Set(),code};rooms.set(code,room)}room.host=ws;isHost=true}
    else if(!room)return send(ws,{type:'error',message:'Host has not created this room'});
-   identity=String(m.key||'');ws.identity=identity;room.clients.add(ws);send(ws,{type:'ready'});return;
+   identity=String(m.key||'');if(!/^[a-f0-9]{16}$/.test(identity)){room=null;return ws.close(1008,'Invalid seat')}for(const peer of room.clients)if(peer!==ws&&peer.identity===identity&&peer.readyState===WebSocket.OPEN){room=null;return ws.close(1008,'Seat already connected')}ws.identity=identity;room.clients.add(ws);send(ws,{type:'ready'});return;
   }
   if(!room||m.type!=='event')return;
-  if(m.event==='act'){
+  if(m.event==='chat'){
+    const d=m.data||{}, now=Date.now();if(!identity||typeof d.text!=='string'||d.text.length>500||!d.text.trim())return;
+    if(now-(ws.lastChat||0)<700)return send(ws,{type:'event',event:'chat',data:{error:true,text:'Please wait before sending another message.'}});ws.lastChat=now;
+    const to=d.to==null?null:d.to;if(to!==null&&(typeof to!=='string'||to===identity||!room.clients.size))return;
+    const recipients=[...room.clients].filter(p=>p.readyState===WebSocket.OPEN&&(to===null||p.identity===to));
+    if(to!==null&&!recipients.length)return send(ws,{type:'event',event:'chat',data:{error:true,text:'That player is not connected.'}});
+    const payload={type:'event',event:'chat',data:{from:identity,to,text:d.text.trim(),at:now}};
+    for(const peer of new Set([ws,...recipients]))send(peer,payload);
+   }else if(m.event==='act'){
    if(isHost)return;const d=m.data||{};
    if(typeof d.k!=='string'||!d.k||d.k.length>16)return;
    if(!identity){if(d.t!=='hello')return;identity=d.k}
