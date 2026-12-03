@@ -18,7 +18,7 @@ async function social(req,res){
  try{
  if(req.method!=='POST')return reply(405,{});
  if(!loaded){await loadCloud();loaded=true}
- let raw='';for await(const chunk of req){raw+=chunk;if(raw.length>8192)return reply(413,{})}
+ let raw='';for await(const chunk of req){raw+=chunk;if(raw.length>24576)return reply(413,{})}
  const d=JSON.parse(raw), token=d.token;
  if(typeof token!=='string'||!/^[a-f0-9]{64}$/.test(token))return reply(400,{error:'Invalid identity'});
  let account=null;
@@ -36,6 +36,7 @@ async function social(req,res){
  if(p.accountId&&p.accountId!==account?.id)return reply(401,{error:'Sign in to your linked account.'});
  if(account){if([...profiles.values()].some(q=>q!==p&&q.accountId===account.id))return reply(409,{error:'This account is linked to another browser identity.'});p.accountId=account.id;p.username=account.username||null;save()}
  if(d.action==='presence'){const name=String(account?.display_name||d.name||'').trim().slice(0,24);if(name&&name!==p.name){p.name=name;save()}sessions.set(id,Date.now());p.inGame=d.gameStatus==='game'}
+ if(d.action==='avatar'){if(!account)return reply(401,{error:'Sign in to upload a profile picture.'});if(typeof d.target!=='string'||d.target.length>12000||!/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(d.target))return reply(400,{error:'Invalid picture.'});p.avatar=d.target;save()}
  const code=q=>q.username||q.id.slice(0,12).toUpperCase();
  const matches=d.action==='requestCode'?[...profiles.values()].filter(q=>code(q).toLowerCase()===String(d.target||'').trim().toLowerCase()):[];
  const other=d.action==='requestCode'?(matches.length===1?matches[0]:null):profiles.get(d.target);
@@ -64,9 +65,9 @@ async function social(req,res){
  if(d.action==='leaveParty'&&party){party.members=party.members.filter(x=>x!==id);partyOf.delete(id);party=null}
  if(party&&!party.launched){const rank=x=>party.accepted.filter(v=>v.from===x);party.host=[...party.members].sort((a,b)=>rank(b).length-rank(a).length||(rank(a)[0]?.seq??Infinity)-(rank(b)[0]?.seq??Infinity))[0];}
  if(d.action==='launchParty'){if(!party||party.host!==id||party.launched)return reply(403,{error:'Only elected host can start.'});party.launched=true;party.code=crypto.randomBytes(4).toString('hex')}
- const incomingInvites=[...invites.values()].filter(v=>v.to===id&&p.friends.includes(v.from)&&!parties.get(v.party)?.launched).map(v=>({key:v.key,name:profiles.get(v.from)?.name||'Friend'}));
+ const incomingInvites=[...invites.values()].filter(v=>v.to===id&&p.friends.includes(v.from)&&!parties.get(v.party)?.launched).map(v=>({key:v.key,name:profiles.get(v.from)?.name||'Friend',avatar:profiles.get(v.from)?.avatar}));
  const groupInfo=party?{id:party.id,host:party.host===id,members:party.members.map(x=>profiles.get(x)?.name||'Player'),hostName:profiles.get(party.host)?.name,code:party.code,ready:!!rooms.get('rummy-'+party.code)}:null;
- const players=[...profiles.values()].filter(q=>q!==p&&(Date.now()-(sessions.get(q.id)||0)<45000||p.friends.includes(q.id)||p.requests.includes(q.id)||q.requests.includes(id))).map(q=>({id:q.id,name:q.name,online:Date.now()-(sessions.get(q.id)||0)<45000,inGame:Date.now()-(sessions.get(q.id)||0)<45000&&!!q.inGame,friend:p.friends.includes(q.id),incoming:p.requests.includes(q.id),pending:q.requests.includes(id)}));await saveCloud();reply(200,{players,invites:incomingInvites,friendCode:code(p),name:p.name,party:groupInfo}); for(const r of rooms.values()) voicePolicies(r);
+ const players=[...profiles.values()].filter(q=>q!==p&&(Date.now()-(sessions.get(q.id)||0)<45000||p.friends.includes(q.id)||p.requests.includes(q.id)||q.requests.includes(id))).map(q=>({id:q.id,name:q.name,avatar:q.avatar,online:Date.now()-(sessions.get(q.id)||0)<45000,inGame:Date.now()-(sessions.get(q.id)||0)<45000&&!!q.inGame,friend:p.friends.includes(q.id),incoming:p.requests.includes(q.id),pending:q.requests.includes(id)}));await saveCloud();reply(200,{players,invites:incomingInvites,friendCode:code(p),name:p.name,avatar:p.avatar,party:groupInfo}); for(const r of rooms.values()) voicePolicies(r);
  }catch(e){console.error(e.message);reply(500,{error:'Social service unavailable'})}
 }
 types['/account.js']='application/javascript';

@@ -3,7 +3,7 @@ const room=document.createElement('section');room.style.cssText='position:fixed;
 const view=document.createElement('div');view.style.cssText='position:absolute;inset:0;touch-action:none';room.append(view);
 const ui=document.createElement('div');ui.style.cssText='position:absolute;inset:0;pointer-events:none;display:flex;flex-direction:column;justify-content:space-between;padding:16px';room.append(ui);
 const header=document.createElement('div');header.style.cssText='background:#24170fdd;padding:14px;border-radius:14px;text-align:center';header.textContent='Garbage Rummy House · Living Room';ui.append(header);
-const controls=document.createElement('div');controls.style.cssText='pointer-events:auto;background:#24170fe8;padding:12px;border-radius:16px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;max-height:45vh;overflow:auto';ui.append(controls);
+const controls=document.createElement('div');controls.style.cssText='pointer-events:auto;background:#24170fe8;padding:8px;border-radius:12px;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;max-height:45vh;overflow:auto';ui.append(controls);
 function button(t,f){let b=document.createElement('button');b.textContent=t;b.style.cssText='background:#e4b45d;color:#24170f;border:0;border-radius:10px;padding:12px 6px;font-weight:bold;position:static;width:100%;min-width:0;white-space:normal;font-size:14px;line-height:1.25;box-sizing:border-box';b.onclick=f;controls.append(b);return b}
 window.grSetLivingRoom?.(true);
 let renderer,scene,camera,mesh,active=true,yaw=0,pitch=0,drag=null;
