@@ -291,7 +291,7 @@ sc.background=null;
 // The panorama is a 2:1 equirectangular photograph, not a flat background.
 panoramaTexture.mapping=THREE.UVMapping;
 const grRoomSphere=new THREE.Mesh(new THREE.SphereGeometry(22,64,32),new THREE.MeshBasicMaterial({map:panoramaTexture,side:THREE.BackSide,depthWrite:false,fog:false}));
-panoramaTexture.wrapS=THREE.RepeatWrapping;panoramaTexture.repeat.x=-1;panoramaTexture.offset.x=1;grRoomSphere.rotation.y=Math.PI/2;grRoomSphere.rotation.x=-.24;
+panoramaTexture.wrapS=THREE.RepeatWrapping;panoramaTexture.repeat.x=-1;panoramaTexture.offset.x=1;grRoomSphere.rotation.y=Math.PI/2;grRoomSphere.rotation.x=.06;
 sc.add(grRoomSphere);
 // Photo room mode: remove all synthetic room and tabletop scenery. Keep lights and camera.
 // Gameplay cards, stock, discard, and opponent nameplates are created later and remain interactive.
@@ -361,7 +361,7 @@ tableSurface.visible=false;
 // Table and cards occupy fixed world positions; camera movement never relocates or hides them.
 const clr=g=>{while(g.children.length)g.remove(g.children[0])};
 // First-person avatar hands and sleeves removed. Keep the camera-attached card fan.
-let staging=[];let stageGroups=[];let selectedForPlay=[];let privateMelds=[];const HZ=-.43,BY=-.115,hp={};handG.position.set(0,BY,HZ);handG.rotation.x=-.10;handG.scale.setScalar(.67);let drag=null,tp=0,look=null,yaw=0,yawT=0,pitch=-.30,pitchT=-.30,lean=.20;
+let staging=[];let stageGroups=[];let selectedForPlay=[];let privateMelds=[];const HZ=-.43,BY=-.235,hp={};handG.position.set(0,BY,HZ);handG.rotation.x=-.10;handG.scale.setScalar(.67);let drag=null,tp=0,look=null,yaw=0,yawT=0,pitch=-.47,pitchT=-.47,lean=.20;
 const seatRadius=()=>G&&G.pl?Math.max(1.86,G.pl.length*.135):1.86;
 const ang=s=>-((s-me+G.pl.length)%G.pl.length)*2*Math.PI/G.pl.length,HEADS=[];let seatKey='';
 const SK=[0xf0c8a8,0xd9a98a,0xb07a5a,0x8a5a3a,0x5a3a26],HR=[0x1a1208,0x3a2414,0x7a4a22,0xb8862a,0x888888,0x2a1a10],SPH=new THREE.SphereGeometry(1,16,12),BXG=new THREE.BoxGeometry(1,1,1);
@@ -472,7 +472,7 @@ function build3d(){const live=G&&G.hands&&G.ph!='lobby'&&me>=0;
   groups.forEach(({m,i},j)=>{
    const own=owner===me, count=m.ids.length;
    const ownStep=Math.min(.16,.40/Math.max(1,groups.length));
-   const r=own?.26+j*ownStep:.79+j*step;
+   const r=own?.20+j*ownStep:.79+j*step;
    const scale=own?Math.min(1.25,(ownStep-.035)/CH,(.76-.035)/(CW*(1+(count-1)*.62))):Math.min(2.15,(width-.035)/(CW*(1+(count-1)*.62)));
    const spacing=CW*scale*.62, tw=CW*scale+(count-1)*spacing+.035, td=CH*scale+.025;
    const anchor=new THREE.Group();anchor.position.set(...pos(0,r,own?.779:.84+j*.075));dyn.add(anchor);
@@ -719,8 +719,8 @@ document.addEventListener('click',async e=>{
  render()});
 (async()=>{R=window.FamilyRooms;render()})();
 render();
-document.getElementById('lookcards').onclick=()=>{yawT=0;pitchT=-.30;lean=.20;document.getElementById('leancontrol').value=lean};
-document.getElementById('lookcenter').onclick=()=>{yawT=0;pitchT=-.30;lean=.20;document.getElementById('leancontrol').value=lean};
+document.getElementById('lookcards').onclick=()=>{yawT=0;pitchT=-.47;lean=.20;document.getElementById('leancontrol').value=lean};
+document.getElementById('lookcenter').onclick=()=>{yawT=0;pitchT=-.47;lean=.20;document.getElementById('leancontrol').value=lean};
 document.getElementById('leancontrol').oninput=e=>{lean=Number(e.target.value)};
 </script>
 <style>
@@ -892,7 +892,7 @@ document.getElementById('leancontrol').oninput=e=>{lean=Number(e.target.value)};
  window.gr3dTick=()=>{};
 })();
 </script>
-<style>#faceTableBtn{position:fixed;bottom:19%;right:12px;z-index:1001;border:1px solid #e5bb72;border-radius:22px;background:#3b2018e8;color:#ffdf9b;padding:11px 16px;font:bold 14px system-ui;box-shadow:0 3px 15px #0008;display:none}</style><button id="faceTableBtn" type="button">↩ Face table</button><script>(function(){const b=document.getElementById('faceTableBtn');function tick(){if(typeof yawT==='number'&&typeof pitchT==='number'){const a=Math.abs(Math.atan2(Math.sin(yawT),Math.cos(yawT)));b.style.display=a>.15||Math.abs(pitchT+.30)>.12?'block':'none'}requestAnimationFrame(tick)}b.onclick=()=>{yawT=0;pitchT=-.30;lean=.20};tick()})();</script><script src="/voice.js"></script><script>if("serviceWorker" in navigator)navigator.serviceWorker.register("/sw.js").catch(()=>{});</script><script src="/social.js?v=tablechat1"></script><script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script><script src="/account.js?v=stats1"></script><script src="/house.js?v=lobby4"></script><button id="gr-game-menu" hidden style="position:fixed;right:8px;top:8px;z-index:1030;padding:6px 10px;background:#e4b45d;color:#24170f;border-radius:8px">☰ Game</button>
+<style>#faceTableBtn{position:fixed;bottom:19%;right:12px;z-index:1001;border:1px solid #e5bb72;border-radius:22px;background:#3b2018e8;color:#ffdf9b;padding:11px 16px;font:bold 14px system-ui;box-shadow:0 3px 15px #0008;display:none}</style><button id="faceTableBtn" type="button">↩ Face table</button><script>(function(){const b=document.getElementById('faceTableBtn');function tick(){if(typeof yawT==='number'&&typeof pitchT==='number'){const a=Math.abs(Math.atan2(Math.sin(yawT),Math.cos(yawT)));b.style.display=a>.15||Math.abs(pitchT+.47)>.12?'block':'none'}requestAnimationFrame(tick)}b.onclick=()=>{yawT=0;pitchT=-.47;lean=.20};tick()})();</script><script src="/voice.js"></script><script>if("serviceWorker" in navigator)navigator.serviceWorker.register("/sw.js").catch(()=>{});</script><script src="/social.js?v=tablechat1"></script><script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script><script src="/account.js?v=stats1"></script><script src="/house.js?v=lobby4"></script><button id="gr-game-menu" hidden style="position:fixed;right:8px;top:8px;z-index:1030;padding:6px 10px;background:#e4b45d;color:#24170f;border-radius:8px">☰ Game</button>
 <script>
 (()=>{const b=document.getElementById('gr-game-menu');b.onclick=()=>{const p=document.createElement('div');p.style.cssText='position:fixed;top:45px;right:8px;z-index:1400;background:#24170f;color:white;padding:12px;border-radius:12px';const add=(t,f)=>{const x=document.createElement('button');x.textContent=t;x.style.cssText='display:block;margin:6px;padding:10px';x.onclick=()=>{p.remove();f()};p.append(x)};add('Resume game',()=>{});if(!room&&G?.hn)add('Save game',saveSolo);if(isHost&&G?.hn)add('Restart game',()=>{if(confirm('Restart from hand 1?')){pend=null;sel=null;ord=[];startGame()}});add('Quit to living room',()=>{if(confirm('Quit this game? Unsaved progress may be lost.'))resetGame()});document.body.append(p)};})();
 </script>
