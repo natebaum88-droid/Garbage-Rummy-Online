@@ -910,4 +910,15 @@ body.gr-active-table #gr-chat-toggle{bottom:calc(env(safe-area-inset-bottom,0px)
 </style><script>
 (()=>{function arrange(){const active=typeof G!=='undefined'&&G?.hands&&['ready','play'].includes(G.ph);document.body.classList.toggle('gr-active-table',!!active);if(active)for(const b of document.querySelectorAll('button')){const t=b.textContent.trim();if(!b.closest('#hud,#gr-chat,#gr-seat-labels')&&getComputedStyle(b).position==='fixed'){if(/Friends\s*[·•]/i.test(t))b.classList.add('gr-nav-friends');if(/^[^a-z]*Living room$/i.test(t))b.classList.add('gr-nav-living');}}}setInterval(arrange,300);arrange()})();
 </script>
+<style id="gr-touch-selection-fix">
+html, body, body * { -webkit-user-select: none !important; user-select: none !important; -webkit-touch-callout: none; }
+body input, body textarea, body [contenteditable]:not([contenteditable="false"]), body [contenteditable]:not([contenteditable="false"]) *, body .gr-copyable, body .gr-copyable * { -webkit-user-select: text !important; user-select: text !important; -webkit-touch-callout: default; }
+</style>
+<script>
+(()=>{
+ const editable = el => el instanceof Element && !!el.closest('input,textarea,[contenteditable]:not([contenteditable="false"]),.gr-copyable');
+ for(const type of ['selectstart','contextmenu']) document.addEventListener(type,e=>{if(!editable(e.target))e.preventDefault()},true);
+ document.addEventListener('pointerdown',e=>{if(!editable(e.target)){const s=window.getSelection();if(s&&!s.isCollapsed&&!editable(s.anchorNode?.parentElement))s.removeAllRanges()}},true);
+})();
+</script>
 </body></html>
