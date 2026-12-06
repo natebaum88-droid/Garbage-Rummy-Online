@@ -6,7 +6,7 @@
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#1b140e;--fg:#f4ece0;--pn:#2a2016e6}}
 :root[data-theme="dark"]{--bg:#1b140e;--fg:#f4ece0;--pn:#2a2016e6}
 *{box-sizing:border-box}html,body{height:100%;margin:0;background:var(--bg);color:var(--fg);font:14px system-ui,sans-serif;overflow:hidden}
-#cv{position:fixed;inset:0;width:100%;height:100%;touch-action:none;display:block}
+#cv{position:fixed;inset:0;width:100%;height:100%;touch-action:none;display:block;filter:brightness(.90) contrast(1.14) saturate(1.04)}
 #hud{position:fixed;inset:0;pointer-events:none;display:flex;flex-direction:column;gap:6px;padding:calc(env(safe-area-inset-top,0px) + 8px) 8px 8px;max-width:640px;margin:auto}
 #hud button,#hud .pl,#hud .box,#hud input{pointer-events:auto}
 .bar{display:flex;align-items:center;flex-wrap:wrap;justify-content:space-between;gap:6px;background:var(--pn);border-radius:10px;padding:6px 10px;font-weight:600}
@@ -214,7 +214,7 @@ setInterval(()=>{if(isHost&&G&&G.ph=='play'&&G.pl[G.turn].bot)bot()},1300);
 setInterval(()=>{if(G&&G.ph==='play'&&G.buyUntil&&Date.now()>=G.buyUntil&&document.querySelector('.buy-spotlight')){render();return}if(G&&G.ph==='play'&&G.buyUntil&&Date.now()<G.buyUntil){const m=document.querySelector('#hud .msg');if(m)m.textContent='Buy window — '+Math.ceil((G.buyUntil-Date.now())/1000)+'s remaining';const c=document.getElementById('buy-clock');if(c)c.textContent=Math.ceil((G.buyUntil-Date.now())/1000)+'s';}},200);
 // ---- 3D scene ----
 const cv=$('#cv'),sc=new THREE.Scene(),cam=new THREE.PerspectiveCamera(56,1,.05,30),rd=new THREE.WebGLRenderer({canvas:cv,antialias:true,alpha:true});
-sc.background=null;rd.setClearColor(0x000000,0);sc.add(cam);rd.shadowMap.enabled=true;rd.shadowMap.type=THREE.PCFSoftShadowMap;rd.setPixelRatio(Math.min(devicePixelRatio,1.65));rd.outputColorSpace=THREE.SRGBColorSpace;rd.toneMapping=THREE.ACESFilmicToneMapping;rd.toneMappingExposure=1.28;
+sc.background=null;rd.setClearColor(0x000000,0);sc.add(cam);rd.shadowMap.enabled=true;rd.shadowMap.type=THREE.PCFSoftShadowMap;rd.setPixelRatio(Math.min(devicePixelRatio,1.65));rd.outputColorSpace=THREE.SRGBColorSpace;rd.toneMapping=THREE.ACESFilmicToneMapping;rd.toneMappingExposure=1.05;
 const mat=(c,r=.8)=>new THREE.MeshStandardMaterial({color:c,roughness:r});
 function box(w,h,d,c,x,y,z,p=sc){const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat(c));m.position.set(x,y,z);m.receiveShadow=true;p.add(m);return m}
 function cyl(a,b,h,c,x,y,z,p=sc,seg=24){const m=new THREE.Mesh(new THREE.CylinderGeometry(a,b,h,seg),mat(c));m.position.set(x,y,z);m.castShadow=m.receiveShadow=true;p.add(m);return m}
@@ -260,7 +260,7 @@ cyl(.01,.01,.45,0x222222,0,2.78,0,sc,6);
 // cards
 const CW=.09,CH=.126,CG=new THREE.BoxGeometry(CW,.002,CH),ed=mat(0xf4f0e6,.6),fm={};
 function tex(draw){const c=document.createElement('canvas');c.width=128;c.height=180;const g=c.getContext('2d');draw(g);const t=new THREE.CanvasTexture(c);t.anisotropy=4;return t}
-const bk=mat(0xffffff,.5);bk.map=grArtTexture(GR_BACK_ART);
+const bk=new THREE.MeshBasicMaterial({map:grArtTexture(GR_BACK_ART),toneMapped:false});
 function ctex(w,h,fn,rx=1,ry=1){const c=document.createElement('canvas');c.width=w;c.height=h;fn(c.getContext('2d'),w,h);const t=new THREE.CanvasTexture(c);t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.set(rx,ry);t.anisotropy=8;return t}
 felt.material.map=ctex(256,256,(g,w,h)=>{g.fillStyle='#711b38';g.fillRect(0,0,w,h);for(let i=0;i<9000;i++){g.fillStyle=`rgba(0,0,0,${Math.random()*.18})`;g.fillRect(Math.random()*w,Math.random()*h,1.5,1.5);g.fillStyle=`rgba(255,255,255,${Math.random()*.12})`;g.fillRect(Math.random()*w,Math.random()*h,1,1)}},6,6);
 flr.material.map=ctex(256,256,(g,w,h)=>{for(let i=0;i<6;i++){g.fillStyle=`hsl(28,${35+Math.random()*10}%,${38+Math.random()*10}%)`;g.fillRect(0,i*h/6,w,h/6-2);for(let k=0;k<30;k++){g.strokeStyle='rgba(0,0,0,.12)';g.beginPath();g.moveTo(0,i*h/6+Math.random()*h/6);g.lineTo(w,i*h/6+Math.random()*h/6);g.stroke()}}},3,3);flr.material.color.set(0xffffff);
@@ -326,7 +326,7 @@ function fig2(g,s,p){const C=CHR[p.name]||{},sk0=C.sk??SK[(s*3+1)%5],skm=()=>new
  ob(new THREE.TorusGeometry(.065,.016,6,14),shirt,0,1.065,-.005).rotation.x=Math.PI/2;
  HEADS[s]=head;ANIM[s]={hg,eyes,torso:tg,th:g.rotation.y,x:g.position.x,z:g.position.z,yaw:0,nb:2+Math.random()*3,bl:0};SEATG[s]=g;const t=tag(p.name);t.position.y=1.5;g.add(t)}
 function grArtTexture(url){const t=new THREE.TextureLoader().load(url);t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=8;return t}
-function face(i){if(fm[i])return fm[i];const m=mat(0xffffff,.5);m.map=grArtTexture(GR_CARD_ART[i]);return fm[i]=m}
+function face(i){if(fm[i])return fm[i];const m=new THREE.MeshBasicMaterial({map:grArtTexture(GR_CARD_ART[i]),toneMapped:false});return fm[i]=m}
 const card=n=>{const m=new THREE.Mesh(CG,[ed,ed,face(n%52),bk,ed,ed]);m.castShadow=true;return m};
 function tag(t){const c=document.createElement('canvas');c.width=320;c.height=72;const g=c.getContext('2d'),tx=new THREE.CanvasTexture(c),im=avImg(t),dr=()=>{g.clearRect(0,0,320,72);g.fillStyle='#000b';g.fillRect(0,0,320,72);g.fillStyle='#fff';g.font='bold 30px sans-serif';g.textAlign='center';const ok=im&&im.complete&&im.naturalWidth;if(ok)g.drawImage(im,6,6,60,60);g.fillText(t,ok?190:160,46);tx.needsUpdate=true};dr();if(im&&!im.complete)im.addEventListener('load',dr);const s=new THREE.Sprite(new THREE.SpriteMaterial({map:tx}));s.scale.set(.64,.144,1);return s}
 const seatG=new THREE.Group(),dyn=new THREE.Group(),handG=new THREE.Group(),actionG=new THREE.Group();sc.add(seatG,dyn,actionG);cam.add(handG);
