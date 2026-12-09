@@ -1,1 +1,19 @@
-Partial update: voice ICE restart on failure/disconnection, periodic discovery, optional coturn REST credentials via TURN_URL and TURN_SECRET environment variables. TURN service not included. Friends count now counts confirmed friends, and offline status no longer reports stale in-game state. Persistent Supabase friendship migration and group host election are NOT implemented. No live multi-device test performed. Keep original deployment until tested.
+VOICE + SPECTATOR UPDATE — December 9, 2026
+
+Upload all files in this ZIP to the GitHub repository root (including new spectator.js), commit, and redeploy the Node service. All players should refresh/reopen the app after deployment; the new voice signaling is not compatible with the old voice client.
+
+VOICE
+- Voice toolbar sits above the Living room and Face table buttons. Tap Voice to access settings, leave voice, or retry speaker playback if the mobile browser blocks it.
+- Join voice on each device. Connection status shows linked peers / other voice users. Each pair has one offerer, session and negotiation IDs, queued ICE candidates and reconnection logic.
+- Tap a human player's profile to access private chat, My mic to this player, and Hear this player. Either person can independently deny audio in either direction. The global Everyone / Friends / Nobody setting still limits permissions. Individual preferences reset upon leaving a game.
+- For reliable cross-network voice, configure a TURN relay in Render using TURN_URL (comma-separated turn: or turns: addresses) and TURN_SECRET (shared REST credential secret). A STUN-only service cannot reliably connect every device/network. The app reports whether relay configuration is available. Existing Supabase settings stay unchanged.
+
+SPECTATING
+- Host taps Spectators: Off in the lobby to allow spectators (or uses Allow spectators in the Game menu during play). Off by default for privacy.
+- Spectator chooses Spectate a game in the Living room or Spectate room in the game-room entry screen, then enters the room code. The overhead view shows public discard, deck count, played melds, profiles, scores, current turn and hand number. Spectators are not players and cannot access private cards, chat or voice. On narrow screens, scroll the board to see all seats.
+- Host can disable spectators at any time. Leaving the spectator view returns to the Living room.
+
+VALIDATION
+- All standalone and embedded JavaScript passed Node syntax checks.
+- Simulated server messaging test passed for three-player voice rosters, separate send/hear permissions, targeted signaling, spectator admission, private-state exclusion, spectator action/chat/voice blocking, and host revocation.
+- Live WebRTC, mobile audio playback, actual network relays, and on-device visual layout were not tested. Test on three or more real phones (including Wi-Fi and cellular) after redeploy.

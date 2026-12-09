@@ -70,6 +70,7 @@ async function social(req,res){
  const players=[...profiles.values()].filter(q=>q!==p&&(Date.now()-(sessions.get(q.id)||0)<45000||p.friends.includes(q.id)||p.requests.includes(q.id)||q.requests.includes(id))).map(q=>({id:q.id,name:q.name,avatar:q.avatar,online:Date.now()-(sessions.get(q.id)||0)<45000,inGame:Date.now()-(sessions.get(q.id)||0)<45000&&!!q.inGame,friend:p.friends.includes(q.id),incoming:p.requests.includes(q.id),pending:q.requests.includes(id)}));await saveCloud();reply(200,{players,invites:incomingInvites,friendCode:code(p),name:p.name,avatar:p.avatar,party:groupInfo}); for(const r of rooms.values()) voicePolicies(r);
  }catch(e){console.error(e.message);reply(500,{error:'Social service unavailable'})}
 }
+types['/spectator.js']='application/javascript';
 types['/account.js']='application/javascript';
 types['/social.js']='application/javascript';
 types['/livingroom.png']='image/png';types['/house.js']='application/javascript';
@@ -84,9 +85,17 @@ const server=http.createServer((req,res)=>{
 const wss=new WebSocket.Server({server,path:'/ws'});
 function send(ws,obj){if(ws.readyState===WebSocket.OPEN)ws.send(JSON.stringify(obj))}
 function voicePolicies(room){
- const active=[...room.clients].filter(w=>w.voiceIdentity&&w.voicePrefs);
- const allows=(a,b,mode)=>mode==='everyone'||(mode==='friends'&&a.socialId&&b.socialId&&profiles.get(a.socialId)?.friends.includes(b.socialId)&&profiles.get(b.socialId)?.friends.includes(a.socialId));
- for(const a of active){const peers={};for(const b of active)if(a!==b)peers[b.voiceIdentity]={send:!!(allows(a,b,a.voicePrefs.speak)&&allows(b,a,b.voicePrefs.hear)),hear:!!(allows(b,a,b.voicePrefs.speak)&&allows(a,b,a.voicePrefs.hear))};send(a,{type:'event',event:'voice',data:{kind:'policy',data:peers}})}
+ const active=[...room.clients].filter(w=>!w.spectator&&w.voiceIdentity&&w.voicePrefs&&w.readyState===WebSocket.OPEN);
+ const allows=(a,b,key)=>{const mode=a.voicePrefs[key];return !a.voicePrefs[key==='speak'?'blockSpeak':'blockHear'].has(b.voiceIdentity)&&(mode==='everyone'||(mode==='friends'&&a.socialId&&b.socialId&&profiles.get(a.socialId)?.friends.includes(b.socialId)&&profiles.get(b.socialId)?.friends.includes(a.socialId)))};
+ for(const a of active){const peers={};for(const b of active)if(a!==b)peers[b.voiceIdentity]={session:b.voiceSession,send:!!(allows(a,b,'speak')&&allows(b,a,'hear')),hear:!!(allows(b,a,'speak')&&allows(a,b,'hear'))};send(a,{type:'event',event:'voice',data:{kind:'policy',data:peers}})}
+}
+// Construct a public-only snapshot; never include hands, hidden opening card, or private state.
+function publicSnapshot(d){
+ if(!d||!['lobby','ready','play','end','over'].includes(d.ph)||!Array.isArray(d.players)||d.players.length>16)return null;
+ const num=(v,max=100000)=>Number.isInteger(v)&&v>=0&&v<=max?v:0;
+ const card=c=>Number.isInteger(c)&&c>=0&&c<416;
+ const players=d.players.map(p=>({name:String(p.name||'Player').slice(0,24),avatar:typeof p.avatar==='string'&&p.avatar.length<=12000&&/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(p.avatar)?p.avatar:null,bot:!!p.bot,count:num(p.count,416),score:num(p.score),last:num(p.last),ready:!!p.ready,down:!!p.down}));
+ return {ph:d.ph,hn:num(d.hn,7),turn:num(d.turn,15),players,pn:num(d.pn,416),top:card(d.top)?d.top:null,melds:(Array.isArray(d.melds)?d.melds:[]).slice(0,64).filter(m=>Number.isInteger(m.o)&&m.o>=0&&m.o<players.length&&Array.isArray(m.ids)).map(m=>({o:m.o,ids:m.ids.filter(card).slice(0,416)})),winner:Number.isInteger(d.winner)&&d.winner>=0&&d.winner<players.length?d.winner:null};
 }
 wss.on('connection',ws=>{
  let room=null,isHost=false,identity='';
@@ -97,16 +106,21 @@ wss.on('connection',ws=>{
    const code=String(m.code||'').toLowerCase().replace(/[^a-z0-9-]/g,'').slice(0,48);
    if(!code)return send(ws,{type:'error',message:'Invalid room'});
    room=rooms.get(code);
-   if(m.host){if(room&&room.hostKey!==m.key)return send(ws,{type:'error',message:'Room already exists'});if(!room){room={host:ws,hostKey:m.key,clients:new Set(),code};rooms.set(code,room)}room.host=ws;isHost=true}
+   if(m.spectator&&(!room||!room.allowSpectators||m.host)){room=null;return send(ws,{type:'error',message:'Spectating is not enabled for this room. Ask the host to allow spectators.'})}
+   if(m.host){if(room&&room.hostKey!==m.key)return send(ws,{type:'error',message:'Room already exists'});if(!room){room={host:ws,hostKey:m.key,clients:new Set(),code,allowSpectators:false,publicState:null,playerKeys:new Set([String(m.key||'')])};rooms.set(code,room)}room.host=ws;isHost=true}
    else if(!room)return send(ws,{type:'error',message:'Host has not created this room'});
-   identity=String(m.key||'');if(!/^[a-f0-9]{16}$/.test(identity)){room=null;return ws.close(1008,'Invalid seat')}for(const peer of room.clients)if(peer!==ws&&peer.identity===identity&&peer.readyState===WebSocket.OPEN){room=null;return ws.close(1008,'Seat already connected')}ws.identity=identity;room.clients.add(ws);send(ws,{type:'ready'});return;
+   identity=String(m.key||'');if(!/^[a-f0-9]{16}$/.test(identity)){room=null;return ws.close(1008,'Invalid seat')}for(const peer of room.clients)if(peer!==ws&&peer.identity===identity&&peer.readyState===WebSocket.OPEN){room=null;return ws.close(1008,'Seat already connected')}ws.identity=identity;ws.spectator=!!m.spectator;room.clients.add(ws);send(ws,{type:'ready'});return;
   }
   if(!room||m.type!=='event')return;
+  if(ws.spectator){if(m.event==='watch'&&room.allowSpectators&&room.publicState)send(ws,{type:'event',event:'spectator-state',data:room.publicState});return}
+  if(m.event==='room-roster'&&isHost){const keys=m.data?.keys;if(Array.isArray(keys)){room.playerKeys=new Set(keys.filter(k=>typeof k==='string'&&/^[a-f0-9]{16}$/.test(k)).slice(0,16));room.playerKeys.add(identity);for(const p of room.clients)if(!room.playerKeys.has(p.identity))p.voicePrefs=null;voicePolicies(room)}return}
+  if(m.event==='spectator-mode'&&isHost){room.allowSpectators=m.data?.enabled===true;if(!room.allowSpectators){room.publicState=null;for(const peer of room.clients)if(peer.spectator){send(peer,{type:'event',event:'spectator-ended',data:{reason:'The host turned off spectating.'}});peer.close(1000,'Spectating disabled')}}return}
+  if(m.event==='spectator-state'&&isHost){if(room.allowSpectators){const snapshot=publicSnapshot(m.data);if(snapshot){room.publicState=snapshot;for(const peer of room.clients)if(peer.spectator)send(peer,{type:'event',event:'spectator-state',data:snapshot})}}return}
   if(m.event==='chat'){
-    const d=m.data||{}, now=Date.now();if(!identity||typeof d.text!=='string'||d.text.length>500||!d.text.trim())return;
+    const d=m.data||{}, now=Date.now();if(!room.playerKeys.has(identity)||typeof d.text!=='string'||d.text.length>500||!d.text.trim())return;
     if(now-(ws.lastChat||0)<700)return send(ws,{type:'event',event:'chat',data:{error:true,text:'Please wait before sending another message.'}});ws.lastChat=now;
     const to=d.to==null?null:d.to;if(to!==null&&(typeof to!=='string'||to===identity||!room.clients.size))return;
-    const recipients=[...room.clients].filter(p=>p.readyState===WebSocket.OPEN&&(to===null||p.identity===to));
+    const recipients=[...room.clients].filter(p=>!p.spectator&&room.playerKeys.has(p.identity)&&p.readyState===WebSocket.OPEN&&(to===null||p.identity===to));
     if(to!==null&&!recipients.length)return send(ws,{type:'event',event:'chat',data:{error:true,text:'That player is not connected.'}});
     const payload={type:'event',event:'chat',data:{from:identity,to,text:d.text.trim(),at:now}};
     for(const peer of new Set([ws,...recipients]))send(peer,payload);
@@ -118,24 +132,25 @@ wss.on('connection',ws=>{
    send(room.host,{type:'event',event:'act',data:d});
   }else if(m.event==='st'&&isHost){
    const d=m.data||{};if(!d.to||!d.state)return;
-   for(const peer of room.clients)if(peer!==ws&&peer.identity===d.to)send(peer,{type:'event',event:'st',data:d});
+   for(const peer of room.clients)if(peer!==ws&&!peer.spectator&&peer.identity===d.to)send(peer,{type:'event',event:'st',data:d});
   }else if(m.event==='voice'){
    const d=m.data||{};
-   if(typeof d.from!=='string'||!/^\w{5,16}$/.test(d.from)||!['hello','offer','answer','ice','bye','prefs'].includes(d.kind))return;
-   if(ws.voiceIdentity&&ws.voiceIdentity!==d.from)return;
-   if(identity!==d.from)return;
-   ws.voiceIdentity=d.from;
+   if(!room.playerKeys.has(identity)||d.from!==identity||!['hello','offer','answer','ice','bye','prefs','reset'].includes(d.kind)||typeof d.session!=='string'||!/^[-a-f0-9]{36}$/.test(d.session))return;
    if(d.kind==='hello'||d.kind==='prefs'){
-    const v=d.data||{}, valid=x=>['everyone','friends','none'].includes(x)?x:'none';
+    if(d.kind==='prefs'&&ws.voiceSession!==d.session)return;
+    const v=d.data||{},valid=x=>['everyone','friends','none'].includes(x)?x:'none',blocks=x=>new Set((Array.isArray(x)?x:[]).filter(k=>typeof k==='string'&&/^[a-f0-9]{16}$/.test(k)).slice(0,16));
+    ws.voiceIdentity=identity;ws.voiceSession=d.session;
     ws.socialId=typeof v.token==='string'&&/^[a-f0-9]{64}$/.test(v.token)?crypto.createHash('sha256').update(v.token).digest('hex'):null;
-    ws.voicePrefs={speak:valid(v.speak),hear:valid(v.hear)};voicePolicies(room);
-    if(d.kind==='prefs')return;
+    ws.voicePrefs={speak:valid(v.speak),hear:valid(v.hear),blockSpeak:blocks(v.blockSpeak),blockHear:blocks(v.blockHear)};voicePolicies(room);return;
    }
-   if(d.kind==='bye'){ws.voicePrefs=null;voicePolicies(room)}
-   const payload={type:'event',event:'voice',data:{from:d.from,to:d.to||null,kind:d.kind,data:d.kind==='hello'?null:d.data}};
-   for(const peer of room.clients)if(peer!==ws&&(!d.to||peer.voiceIdentity===d.to))send(peer,payload);
+   if(!ws.voicePrefs||ws.voiceSession!==d.session)return;
+   if(d.kind==='bye'){ws.voicePrefs=null;ws.voiceSession=null;voicePolicies(room);return}
+   if(typeof d.to!=='string'||d.to===identity)return;
+   const peer=[...room.clients].find(p=>!p.spectator&&p.voicePrefs&&p.voiceIdentity===d.to);
+   if(peer)send(peer,{type:'event',event:'voice',data:{from:identity,to:d.to,session:d.session,kind:d.kind,data:d.data}});
+
   }
  });
- ws.on('close',()=>{if(!room)return;room.clients.delete(ws);voicePolicies(room);if(ws.voiceIdentity)for(const peer of room.clients)send(peer,{type:'event',event:'voice',data:{from:ws.voiceIdentity,kind:'bye'}});if(isHost&&room.host===ws){const saved=room;setTimeout(()=>{if(saved.host===ws&&ws.readyState!==WebSocket.OPEN){for(const peer of saved.clients)peer.close();rooms.delete(saved.code)}},600000).unref()}});
+ ws.on('close',()=>{if(!room)return;room.clients.delete(ws);voicePolicies(room);if(isHost&&room.host===ws){const saved=room;setTimeout(()=>{if(saved.host===ws&&ws.readyState!==WebSocket.OPEN){for(const peer of saved.clients)peer.close();rooms.delete(saved.code)}},600000).unref()}});
 });
 server.listen(PORT,()=>console.log('Garbage Rummy running on port '+PORT));
