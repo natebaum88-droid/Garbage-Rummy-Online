@@ -17,3 +17,7 @@ VALIDATION
 - All standalone and embedded JavaScript passed Node syntax checks.
 - Simulated server messaging test passed for three-player voice rosters, separate send/hear permissions, targeted signaling, spectator admission, private-state exclusion, spectator action/chat/voice blocking, and host revocation.
 - Live WebRTC, mobile audio playback, actual network relays, and on-device visual layout were not tested. Test on three or more real phones (including Wi-Fi and cellular) after redeploy.
+
+
+FRIENDS SPECTATOR UPDATE
+Open Friends and select Spectate beside an accepted friend whose current online game allows spectators. The host must enable Spectators in the game lobby/menu. Friends update automatically about every five seconds. No room code is required or accepted for spectating; the server issues a private watch ticket after verifying the friendship and live player connection. The spectator view shows the friend name and remains public-only. If the friend disconnects, the host disables spectators, or the friendship is removed, spectating ends. Leave your current game before spectating. All players and spectators must refresh after deployment. The existing voice update is preserved. JavaScript syntax checks and simulated server tests with mocked storage and WebSocket transport passed; live phone/browser and Supabase deployment tests have not been performed.

@@ -4,6 +4,20 @@ const PORT=Number(process.env.PORT||3000),rooms=new Map();
 const types={'/':'text/html; charset=utf-8','/index.html':'text/html; charset=utf-8','/voice.js':'application/javascript','/sw.js':'application/javascript','/manifest.webmanifest':'application/manifest+json','/icon.svg':'image/svg+xml','/icon-192.png':'image/png','/icon-512.png':'image/png'};
 const crypto=require('crypto');
 const profiles=new Map(), sessions=new Map(), invites=new Map(), parties=new Map(), partyOf=new Map();
+// Spectating is authorized through accepted friends, never a public room code.
+const watchTickets=new Map();
+function mutualFriends(a,b){return a!==b&&!!profiles.get(a)?.friends.includes(b)&&!!profiles.get(b)?.friends.includes(a)}
+function activeFriendRoom(id,onlyRoom){
+ for(const r of onlyRoom?[onlyRoom]:rooms.values()){
+  if(!r.allowSpectators||!r.publicState||r.host.readyState!==WebSocket.OPEN)continue;
+  if([...r.clients].some(w=>!w.spectator&&w.readyState===WebSocket.OPEN&&w.friendIdentity===id&&r.playerKeys.has(w.identity)))return r;
+ }
+ return null;
+}
+function watchAllowed(ticket,r){return !!ticket&&ticket.expires>Date.now()&&ticket.room===r&&rooms.get(r.code)===r&&mutualFriends(ticket.viewer,ticket.friend)&&!!activeFriendRoom(ticket.friend,r)}
+function recheckWatchers(r){for(const w of r.clients)if(w.spectator&&w.watchGrant&&!watchAllowed(w.watchGrant,r)){send(w,{type:'event',event:'spectator-ended',data:{reason:'Your friend’s game is no longer available to spectate.'}});w.close(1000,'Spectating ended')}}
+function bindFriendConnection(proof,id){if(typeof proof!=='string'||!/^[a-f0-9]{64}$/.test(proof))return;for(const r of rooms.values())for(const w of r.clients)if(!w.spectator&&w.readyState===WebSocket.OPEN&&w.presenceProof===proof){w.friendIdentity=id;return}}
+
 const db=process.env.SUPABASE_SERVICE_ROLE_KEY;
 const dbUrl="https://yyqsuopqndafiblicngm.supabase.co/rest/v1/gr_social_snapshot";
 const dbHeaders={apikey:db,Authorization:"Bearer "+db,"Content-Type":"application/json"};
@@ -35,7 +49,7 @@ async function social(req,res){
  if(!p){if(d.action!=='presence')return reply(403,{});p={id,name:'Player',friends:[],requests:[]};profiles.set(id,p);save()}
  if(p.accountId&&p.accountId!==account?.id)return reply(401,{error:'Sign in to your linked account.'});
  if(account){if([...profiles.values()].some(q=>q!==p&&q.accountId===account.id))return reply(409,{error:'This account is linked to another browser identity.'});p.accountId=account.id;p.username=account.username||null;save()}
- if(d.action==='presence'){const name=String(account?.display_name||d.name||'').trim().slice(0,24);if(name&&name!==p.name){p.name=name;save()}sessions.set(id,Date.now());p.inGame=d.gameStatus==='game'}
+ if(d.action==='presence'){const name=String(account?.display_name||d.name||'').trim().slice(0,24);if(name&&name!==p.name){p.name=name;save()}sessions.set(id,Date.now());p.inGame=d.gameStatus==='game';bindFriendConnection(d.connectionProof,id)}
  if(d.action==='avatar'){if(!account)return reply(401,{error:'Sign in to upload a profile picture.'});if(typeof d.target!=='string'||d.target.length>12000||!/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(d.target))return reply(400,{error:'Invalid picture.'});p.avatar=d.target;save()}
  const code=q=>q.username||q.id.slice(0,12).toUpperCase();
  const matches=d.action==='requestCode'?[...profiles.values()].filter(q=>code(q).toLowerCase()===String(d.target||'').trim().toLowerCase()):[];
@@ -65,9 +79,16 @@ async function social(req,res){
  if(d.action==='leaveParty'&&party){party.members=party.members.filter(x=>x!==id);partyOf.delete(id);party=null}
  if(party&&!party.launched){const rank=x=>party.accepted.filter(v=>v.from===x);party.host=[...party.members].sort((a,b)=>rank(b).length-rank(a).length||(rank(a)[0]?.seq??Infinity)-(rank(b)[0]?.seq??Infinity))[0];}
  if(d.action==='launchParty'){if(!party||party.host!==id||party.launched)return reply(403,{error:'Only elected host can start.'});party.launched=true;party.code=crypto.randomBytes(4).toString('hex')}
+ let spectate=null;
+ if(d.action==='spectate'){
+  if(!other||!mutualFriends(id,other.id))return reply(403,{error:'You can only spectate accepted friends.'});
+  const r=activeFriendRoom(other.id);if(!r)return reply(409,{error:'This friend is not in a watchable game. The host must allow spectators.'});
+  for(const [key,t] of watchTickets)if(t.expires<=Date.now()||rooms.get(t.room.code)!==t.room)watchTickets.delete(key);
+  const ticket=crypto.randomBytes(32).toString('hex');watchTickets.set(ticket,{viewer:id,friend:other.id,room:r,expires:Date.now()+86400000});spectate={ticket,name:other.name};
+ }
  const incomingInvites=[...invites.values()].filter(v=>v.to===id&&p.friends.includes(v.from)&&!parties.get(v.party)?.launched).map(v=>({key:v.key,name:profiles.get(v.from)?.name||'Friend',avatar:profiles.get(v.from)?.avatar}));
  const groupInfo=party?{id:party.id,host:party.host===id,members:party.members.map(x=>profiles.get(x)?.name||'Player'),hostName:profiles.get(party.host)?.name,code:party.code,ready:!!rooms.get('rummy-'+party.code)}:null;
- const players=[...profiles.values()].filter(q=>q!==p&&(Date.now()-(sessions.get(q.id)||0)<45000||p.friends.includes(q.id)||p.requests.includes(q.id)||q.requests.includes(id))).map(q=>({id:q.id,name:q.name,avatar:q.avatar,online:Date.now()-(sessions.get(q.id)||0)<45000,inGame:Date.now()-(sessions.get(q.id)||0)<45000&&!!q.inGame,friend:p.friends.includes(q.id),incoming:p.requests.includes(q.id),pending:q.requests.includes(id)}));await saveCloud();reply(200,{players,invites:incomingInvites,friendCode:code(p),name:p.name,avatar:p.avatar,party:groupInfo}); for(const r of rooms.values()) voicePolicies(r);
+ const players=[...profiles.values()].filter(q=>q!==p&&(Date.now()-(sessions.get(q.id)||0)<45000||p.friends.includes(q.id)||p.requests.includes(q.id)||q.requests.includes(id))).map(q=>({id:q.id,name:q.name,avatar:q.avatar,online:Date.now()-(sessions.get(q.id)||0)<45000,inGame:Date.now()-(sessions.get(q.id)||0)<45000&&!!q.inGame,friend:p.friends.includes(q.id),canSpectate:mutualFriends(id,q.id)&&!!activeFriendRoom(q.id),incoming:p.requests.includes(q.id),pending:q.requests.includes(id)}));await saveCloud();reply(200,{players,invites:incomingInvites,friendCode:code(p),name:p.name,avatar:p.avatar,party:groupInfo,spectate}); for(const r of rooms.values()){voicePolicies(r);recheckWatchers(r)}
  }catch(e){console.error(e.message);reply(500,{error:'Social service unavailable'})}
 }
 types['/spectator.js']='application/javascript';
@@ -103,19 +124,21 @@ wss.on('connection',ws=>{
   if(raw.length>300000)return ws.close(1009,'Too large');let m;try{m=JSON.parse(raw)}catch{return}
   if(m.type==='join'){
    if(room)return;
-   const code=String(m.code||'').toLowerCase().replace(/[^a-z0-9-]/g,'').slice(0,48);
+   const grant=m.spectator&&typeof m.watchTicket==='string'?watchTickets.get(m.watchTicket):null;
+   if(m.spectator&&(!grant||m.host||!watchAllowed(grant,grant.room)))return send(ws,{type:'error',message:'Open Friends and select an available friend to spectate.'});
+   const code=grant?grant.room.code:String(m.code||'').toLowerCase().replace(/[^a-z0-9-]/g,'').slice(0,48);
    if(!code)return send(ws,{type:'error',message:'Invalid room'});
    room=rooms.get(code);
    if(m.spectator&&(!room||!room.allowSpectators||m.host)){room=null;return send(ws,{type:'error',message:'Spectating is not enabled for this room. Ask the host to allow spectators.'})}
    if(m.host){if(room&&room.hostKey!==m.key)return send(ws,{type:'error',message:'Room already exists'});if(!room){room={host:ws,hostKey:m.key,clients:new Set(),code,allowSpectators:false,publicState:null,playerKeys:new Set([String(m.key||'')])};rooms.set(code,room)}room.host=ws;isHost=true}
    else if(!room)return send(ws,{type:'error',message:'Host has not created this room'});
-   identity=String(m.key||'');if(!/^[a-f0-9]{16}$/.test(identity)){room=null;return ws.close(1008,'Invalid seat')}for(const peer of room.clients)if(peer!==ws&&peer.identity===identity&&peer.readyState===WebSocket.OPEN){room=null;return ws.close(1008,'Seat already connected')}ws.identity=identity;ws.spectator=!!m.spectator;room.clients.add(ws);send(ws,{type:'ready'});return;
+   identity=String(m.key||'');if(!/^[a-f0-9]{16}$/.test(identity)){room=null;return ws.close(1008,'Invalid seat')}for(const peer of room.clients)if(peer!==ws&&peer.identity===identity&&peer.readyState===WebSocket.OPEN){room=null;return ws.close(1008,'Seat already connected')}ws.identity=identity;ws.spectator=!!m.spectator;ws.watchGrant=grant;ws.presenceProof=crypto.randomBytes(32).toString('hex');room.clients.add(ws);send(ws,{type:'ready',presenceProof:ws.spectator?null:ws.presenceProof});return;
   }
   if(!room||m.type!=='event')return;
-  if(ws.spectator){if(m.event==='watch'&&room.allowSpectators&&room.publicState)send(ws,{type:'event',event:'spectator-state',data:room.publicState});return}
-  if(m.event==='room-roster'&&isHost){const keys=m.data?.keys;if(Array.isArray(keys)){room.playerKeys=new Set(keys.filter(k=>typeof k==='string'&&/^[a-f0-9]{16}$/.test(k)).slice(0,16));room.playerKeys.add(identity);for(const p of room.clients)if(!room.playerKeys.has(p.identity))p.voicePrefs=null;voicePolicies(room)}return}
+  if(ws.spectator){if(!watchAllowed(ws.watchGrant,room)){recheckWatchers(room);return}if(m.event==='watch'&&room.allowSpectators&&room.publicState)send(ws,{type:'event',event:'spectator-state',data:room.publicState});return}
+  if(m.event==='room-roster'&&isHost){const keys=m.data?.keys;if(Array.isArray(keys)){room.playerKeys=new Set(keys.filter(k=>typeof k==='string'&&/^[a-f0-9]{16}$/.test(k)).slice(0,16));room.playerKeys.add(identity);for(const p of room.clients)if(!room.playerKeys.has(p.identity))p.voicePrefs=null;voicePolicies(room);recheckWatchers(room)}return}
   if(m.event==='spectator-mode'&&isHost){room.allowSpectators=m.data?.enabled===true;if(!room.allowSpectators){room.publicState=null;for(const peer of room.clients)if(peer.spectator){send(peer,{type:'event',event:'spectator-ended',data:{reason:'The host turned off spectating.'}});peer.close(1000,'Spectating disabled')}}return}
-  if(m.event==='spectator-state'&&isHost){if(room.allowSpectators){const snapshot=publicSnapshot(m.data);if(snapshot){room.publicState=snapshot;for(const peer of room.clients)if(peer.spectator)send(peer,{type:'event',event:'spectator-state',data:snapshot})}}return}
+  if(m.event==='spectator-state'&&isHost){if(room.allowSpectators){const snapshot=publicSnapshot(m.data);if(snapshot){room.publicState=snapshot;recheckWatchers(room);for(const peer of room.clients)if(peer.spectator&&watchAllowed(peer.watchGrant,room))send(peer,{type:'event',event:'spectator-state',data:snapshot})}}return}
   if(m.event==='chat'){
     const d=m.data||{}, now=Date.now();if(!room.playerKeys.has(identity)||typeof d.text!=='string'||d.text.length>500||!d.text.trim())return;
     if(now-(ws.lastChat||0)<700)return send(ws,{type:'event',event:'chat',data:{error:true,text:'Please wait before sending another message.'}});ws.lastChat=now;
@@ -151,6 +174,6 @@ wss.on('connection',ws=>{
 
   }
  });
- ws.on('close',()=>{if(!room)return;room.clients.delete(ws);voicePolicies(room);if(isHost&&room.host===ws){const saved=room;setTimeout(()=>{if(saved.host===ws&&ws.readyState!==WebSocket.OPEN){for(const peer of saved.clients)peer.close();rooms.delete(saved.code)}},600000).unref()}});
+ ws.on('close',()=>{if(!room)return;room.clients.delete(ws);voicePolicies(room);recheckWatchers(room);if(isHost&&room.host===ws){const saved=room;setTimeout(()=>{if(saved.host===ws&&ws.readyState!==WebSocket.OPEN){for(const peer of saved.clients)peer.close();rooms.delete(saved.code)}},600000).unref()}});
 });
 server.listen(PORT,()=>console.log('Garbage Rummy running on port '+PORT));
