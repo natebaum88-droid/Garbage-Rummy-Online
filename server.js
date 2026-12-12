@@ -91,6 +91,7 @@ async function social(req,res){
  const players=[...profiles.values()].filter(q=>q!==p&&(Date.now()-(sessions.get(q.id)||0)<45000||p.friends.includes(q.id)||p.requests.includes(q.id)||q.requests.includes(id))).map(q=>({id:q.id,name:q.name,avatar:q.avatar,online:Date.now()-(sessions.get(q.id)||0)<45000,inGame:Date.now()-(sessions.get(q.id)||0)<45000&&!!q.inGame,friend:p.friends.includes(q.id),canSpectate:mutualFriends(id,q.id)&&!!activeFriendRoom(q.id),incoming:p.requests.includes(q.id),pending:q.requests.includes(id)}));await saveCloud();reply(200,{players,invites:incomingInvites,friendCode:code(p),name:p.name,avatar:p.avatar,party:groupInfo,spectate}); for(const r of rooms.values()){voicePolicies(r);recheckWatchers(r)}
  }catch(e){console.error(e.message);reply(500,{error:'Social service unavailable'})}
 }
+types['/comms.js']='application/javascript';
 types['/spectator.js']='application/javascript';
 types['/account.js']='application/javascript';
 types['/social.js']='application/javascript';
@@ -105,17 +106,38 @@ const server=http.createServer((req,res)=>{
 });
 const wss=new WebSocket.Server({server,path:'/ws'});
 function send(ws,obj){if(ws.readyState===WebSocket.OPEN)ws.send(JSON.stringify(obj))}
+function validPlayer(r,w){return !w.spectator&&r.playerKeys.has(w.identity)&&w.readyState===WebSocket.OPEN}
+function pairGrant(r,a,b){const spec=a.spectator?a:b,player=a.spectator?b:a;if(a.spectator===b.spectator||!validPlayer(r,player)||!watchAllowed(spec.watchGrant,r))return null;return spec.permissions?.get(player.identity)||null}
+function updateComms(r){for(const w of r.clients){const peers=[];for(const p of r.clients){if(p===w||p.readyState!==WebSocket.OPEN)continue;const g=pairGrant(r,w,p);if(g&&(g.chat||g.voice))peers.push({id:p.identity,name:p.spectator?profiles.get(p.watchGrant.viewer)?.name||'Spectator':r.publicState?.players.find(q=>q.key===p.identity)?.name||'Player',...g})}send(w,{type:'event',event:'spectator-peers',data:peers})}voicePolicies(r)}
+function specEvent(r,w,m){const d=m.data||{},sendEvent=(p,event,data)=>send(p,{type:'event',event,data}),err=text=>sendEvent(w,'spectator-notice',{text});
+ if(m.event==='spectator-comm-request'||m.event==='spectator-join-request'){
+  if(!w.spectator||!watchAllowed(w.watchGrant,r)||!['ready','play','end'].includes(r.publicState?.ph))return;
+  if(Date.now()-(w.lastRequest||0)<3000)return err('Please wait before sending another request.');w.lastRequest=Date.now();
+  const join=m.event==='spectator-join-request',target=join?r.host:[...r.clients].find(p=>validPlayer(r,p)&&p.identity===d.target);
+  if(!target||!validPlayer(r,target)||join&&(!r.publicState.players.some(p=>p.bot)||[...r.clients].some(p=>validPlayer(r,p)&&p.friendIdentity===w.watchGrant.viewer)))return err('No available player or bot seat.');
+  if(!join&&pairGrant(r,w,target))return err('Communication is already approved.');
+  r.requests??=new Map();for(const [k,v] of r.requests)if(v.until<Date.now()||v.from.readyState!==WebSocket.OPEN)r.requests.delete(k);if([...r.requests.values()].some(v=>v.from===w&&v.target===target&&v.join===join))return err('Request already pending.');
+  const id=crypto.randomUUID(),profile=profiles.get(w.watchGrant.viewer);r.requests.set(id,{from:w,target,join,until:Date.now()+60000});sendEvent(target,'spectator-request',{id,join,name:profile?.name||'Spectator'});return err('Request sent.');
+ }
+ if(m.event==='spectator-response'){
+  const q=r.requests?.get(d.id);if(!q||q.target!==w||!validPlayer(r,w))return;r.requests.delete(d.id);const v=q.from;if(q.until<Date.now()||v.readyState!==WebSocket.OPEN||!v.spectator||!watchAllowed(v.watchGrant,r))return err('Request expired.');
+  if(q.join){if(r.pendingPromotions?.size)return sendEvent(v,'spectator-notice',{text:'Another join is being processed. Try again.'});if(w!==r.host||d.accept!==true)return sendEvent(v,'spectator-notice',{text:'Join request declined.'});if(!r.publicState?.players.some(p=>p.bot)||!['ready','play','end'].includes(r.publicState.ph))return sendEvent(v,'spectator-notice',{text:'No bot seat available.'});const profile=profiles.get(v.watchGrant.viewer);r.pendingPromotions??=new Map();r.pendingPromotions.set(v.identity,v);setTimeout(()=>r.pendingPromotions.delete(v.identity),15000).unref();return sendEvent(w,'bot-replace',{key:v.identity,name:profile?.name||'Friend',avatar:profile?.avatar||null});}
+  const g={voice:d.voice===true,chat:d.chat===true};if(!g.voice&&!g.chat)return sendEvent(v,'spectator-notice',{text:'Communication request declined.'});v.permissions??=new Map();v.permissions.set(w.identity,g);updateComms(r);return sendEvent(v,'spectator-notice',{text:'Communication approved.'});
+ }
+ if(m.event==='spectator-revoke'){const p=[...r.clients].find(p=>p.identity===d.target);if(!p)return;const spec=w.spectator?w:p,player=w.spectator?p:w;if(spec.spectator&&!player.spectator){spec.permissions?.delete(player.identity);updateComms(r)}return}
+ if(m.event==='spectator-chat'){const p=[...r.clients].find(p=>p.identity===d.target);if(!p||!pairGrant(r,w,p)?.chat||typeof d.text!=='string'||!d.text.trim()||d.text.length>500)return;if(Date.now()-(w.lastSpecChat||0)<500)return;w.lastSpecChat=Date.now();const data={from:w.identity,to:p.identity,text:d.text.trim()};sendEvent(w,'spectator-chat',data);sendEvent(p,'spectator-chat',data)}
+}
 function voicePolicies(room){
- const active=[...room.clients].filter(w=>!w.spectator&&w.voiceIdentity&&w.voicePrefs&&w.readyState===WebSocket.OPEN);
- const allows=(a,b,key)=>{const mode=a.voicePrefs[key];return !a.voicePrefs[key==='speak'?'blockSpeak':'blockHear'].has(b.voiceIdentity)&&(mode==='everyone'||(mode==='friends'&&a.socialId&&b.socialId&&profiles.get(a.socialId)?.friends.includes(b.socialId)&&profiles.get(b.socialId)?.friends.includes(a.socialId)))};
- for(const a of active){const peers={};for(const b of active)if(a!==b)peers[b.voiceIdentity]={session:b.voiceSession,send:!!(allows(a,b,'speak')&&allows(b,a,'hear')),hear:!!(allows(b,a,'speak')&&allows(a,b,'hear'))};send(a,{type:'event',event:'voice',data:{kind:'policy',data:peers}})}
+ const active=[...room.clients].filter(w=>(w.spectator?watchAllowed(w.watchGrant,room):validPlayer(room,w))&&w.voiceIdentity&&w.voicePrefs&&w.readyState===WebSocket.OPEN);
+ const allows=(a,b,key)=>{const mode=a.voicePrefs[key];return !a.voicePrefs[key==='speak'?'blockSpeak':'blockHear'].has(b.voiceIdentity)&&(mode==='everyone'||(mode==='friends'&&(pairGrant(room,a,b)?.voice||mutualFriends(a.friendIdentity||a.socialId,b.friendIdentity||b.socialId))))};
+ for(const a of active){const peers={};for(const b of active)if(a!==b&&(!a.spectator&&!b.spectator||pairGrant(room,a,b)?.voice))peers[b.voiceIdentity]={session:b.voiceSession,send:!!(allows(a,b,'speak')&&allows(b,a,'hear')),hear:!!(allows(b,a,'speak')&&allows(a,b,'hear'))};send(a,{type:'event',event:'voice',data:{kind:'policy',data:peers}})}
 }
 // Construct a public-only snapshot; never include hands, hidden opening card, or private state.
 function publicSnapshot(d){
  if(!d||!['lobby','ready','play','end','over'].includes(d.ph)||!Array.isArray(d.players)||d.players.length>16)return null;
  const num=(v,max=100000)=>Number.isInteger(v)&&v>=0&&v<=max?v:0;
  const card=c=>Number.isInteger(c)&&c>=0&&c<416;
- const players=d.players.map(p=>({name:String(p.name||'Player').slice(0,24),avatar:typeof p.avatar==='string'&&p.avatar.length<=12000&&/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(p.avatar)?p.avatar:null,bot:!!p.bot,count:num(p.count,416),score:num(p.score),last:num(p.last),ready:!!p.ready,down:!!p.down}));
+ const players=d.players.map(p=>({key:typeof p.key==='string'&&/^[a-f0-9]{16}$/.test(p.key)?p.key:null,name:String(p.name||'Player').slice(0,24),avatar:typeof p.avatar==='string'&&p.avatar.length<=12000&&/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(p.avatar)?p.avatar:null,bot:!!p.bot,count:num(p.count,416),score:num(p.score),last:num(p.last),ready:!!p.ready,down:!!p.down}));
  return {ph:d.ph,hn:num(d.hn,7),turn:num(d.turn,15),players,pn:num(d.pn,416),top:card(d.top)?d.top:null,melds:(Array.isArray(d.melds)?d.melds:[]).slice(0,64).filter(m=>Number.isInteger(m.o)&&m.o>=0&&m.o<players.length&&Array.isArray(m.ids)).map(m=>({o:m.o,ids:m.ids.filter(card).slice(0,416)})),winner:Number.isInteger(d.winner)&&d.winner>=0&&d.winner<players.length?d.winner:null};
 }
 wss.on('connection',ws=>{
@@ -130,13 +152,22 @@ wss.on('connection',ws=>{
    if(!code)return send(ws,{type:'error',message:'Invalid room'});
    room=rooms.get(code);
    if(m.spectator&&(!room||!room.allowSpectators||m.host)){room=null;return send(ws,{type:'error',message:'Spectating is not enabled for this room. Ask the host to allow spectators.'})}
-   if(m.host){if(room&&room.hostKey!==m.key)return send(ws,{type:'error',message:'Room already exists'});if(!room){room={host:ws,hostKey:m.key,clients:new Set(),code,allowSpectators:false,publicState:null,playerKeys:new Set([String(m.key||'')])};rooms.set(code,room)}room.host=ws;isHost=true}
-   else if(!room)return send(ws,{type:'error',message:'Host has not created this room'});
-   identity=String(m.key||'');if(!/^[a-f0-9]{16}$/.test(identity)){room=null;return ws.close(1008,'Invalid seat')}for(const peer of room.clients)if(peer!==ws&&peer.identity===identity&&peer.readyState===WebSocket.OPEN){room=null;return ws.close(1008,'Seat already connected')}ws.identity=identity;ws.spectator=!!m.spectator;ws.watchGrant=grant;ws.presenceProof=crypto.randomBytes(32).toString('hex');room.clients.add(ws);send(ws,{type:'ready',presenceProof:ws.spectator?null:ws.presenceProof});return;
+   identity=String(m.key||'');const secret=String(m.secret||'');if(!/^[a-f0-9]{16}$/.test(identity)||!/^[a-f0-9]{64}$/.test(secret)){room=null;return send(ws,{type:'error',message:'Invalid seat credentials.'})}
+   if(m.resume&&!room)return send(ws,{type:'error',message:'This game has ended or the server restarted.'});
+   if(m.host&&room&&room.hostKey!==identity){room=null;return send(ws,{type:'error',message:'Room already exists'})}
+   if(!room){if(!m.host)return send(ws,{type:'error',message:'Host has not created this room'});room={host:ws,hostKey:identity,clients:new Set(),code,allowSpectators:false,publicState:null,playerKeys:new Set([identity]),seatSecrets:new Map()};rooms.set(code,room)}
+   if(room.seatSecrets.has(identity)&&room.seatSecrets.get(identity)!==secret||m.resume&&!room.playerKeys.has(identity)||m.spectator&&room.playerKeys.has(identity)){room=null;return send(ws,{type:'error',message:'Seat credentials do not match an active player.'})}
+   for(const peer of room.clients)if(peer!==ws&&peer.identity===identity&&peer.readyState===WebSocket.OPEN){room=null;return send(ws,{type:'error',message:'Seat already connected'})}
+   room.seatSecrets.set(identity,secret);if(m.host){room.host=ws;isHost=true}
+   ws.identity=identity;ws.spectator=!!m.spectator;ws.watchGrant=grant;ws.presenceProof=crypto.randomBytes(32).toString('hex');room.clients.add(ws);send(ws,{type:'ready',presenceProof:ws.spectator?null:ws.presenceProof});return;
   }
-  if(!room||m.type!=='event')return;
-  if(ws.spectator){if(!watchAllowed(ws.watchGrant,room)){recheckWatchers(room);return}if(m.event==='watch'&&room.allowSpectators&&room.publicState)send(ws,{type:'event',event:'spectator-state',data:room.publicState});return}
-  if(m.event==='room-roster'&&isHost){const keys=m.data?.keys;if(Array.isArray(keys)){room.playerKeys=new Set(keys.filter(k=>typeof k==='string'&&/^[a-f0-9]{16}$/.test(k)).slice(0,16));room.playerKeys.add(identity);for(const p of room.clients)if(!room.playerKeys.has(p.identity))p.voicePrefs=null;voicePolicies(room);recheckWatchers(room)}return}
+  if(!room||rooms.get(room.code)!==room||m.type!=='event')return;
+  if(ws.spectator&&!watchAllowed(ws.watchGrant,room)){recheckWatchers(room);return}
+  if(['spectator-comm-request','spectator-join-request','spectator-response','spectator-revoke','spectator-chat'].includes(m.event)){specEvent(room,ws,m);return}
+  if(m.event==='bot-replace-result'&&isHost){const key=m.data?.key,v=room.pendingPromotions?.get(key);if(!v){send(ws,{type:'event',event:'bot-replace-abort',data:{key}});return}room.pendingPromotions.delete(key);if(m.data.ok!==true||v.readyState!==WebSocket.OPEN||!v.spectator){send(v,{type:'event',event:'spectator-notice',data:{text:'Bot seat no longer available.'}});if(m.data.ok===true)send(ws,{type:'event',event:'bot-replace-abort',data:{key}});return}v.spectator=false;v.friendIdentity=v.watchGrant.viewer;v.watchGrant=null;v.permissions=null;v.voicePrefs=null;room.playerKeys.add(key);send(v,{type:'event',event:'spectator-promoted',data:{code:room.code.slice(6),presenceProof:v.presenceProof}});updateComms(room);return}
+  if(ws.spectator&&m.event!=='voice'){if(m.event==='watch'&&room.allowSpectators&&room.publicState)send(ws,{type:'event',event:'spectator-state',data:room.publicState});return}
+  if(m.event==='room-roster'&&isHost){const keys=m.data?.keys;if(Array.isArray(keys)){room.playerKeys=new Set(keys.filter(k=>typeof k==='string'&&/^[a-f0-9]{16}$/.test(k)).slice(0,16));room.playerKeys.add(identity);for(const p of room.clients)if(!p.spectator&&!room.playerKeys.has(p.identity))p.voicePrefs=null;voicePolicies(room);recheckWatchers(room)}return}
+  if(m.event==='end-room'&&isHost){rooms.delete(room.code);for(const peer of room.clients)if(peer!==ws){send(peer,{type:'event',event:'room-ended',data:{reason:'The host ended the game.'}});peer.close()}return}
   if(m.event==='spectator-mode'&&isHost){room.allowSpectators=m.data?.enabled===true;if(!room.allowSpectators){room.publicState=null;for(const peer of room.clients)if(peer.spectator){send(peer,{type:'event',event:'spectator-ended',data:{reason:'The host turned off spectating.'}});peer.close(1000,'Spectating disabled')}}return}
   if(m.event==='spectator-state'&&isHost){if(room.allowSpectators){const snapshot=publicSnapshot(m.data);if(snapshot){room.publicState=snapshot;recheckWatchers(room);for(const peer of room.clients)if(peer.spectator&&watchAllowed(peer.watchGrant,room))send(peer,{type:'event',event:'spectator-state',data:snapshot})}}return}
   if(m.event==='chat'){
@@ -151,14 +182,14 @@ wss.on('connection',ws=>{
    if(isHost)return;const d=m.data||{};
    if(typeof d.k!=='string'||!d.k||d.k.length>16)return;
    if(!identity){if(d.t!=='hello')return;identity=d.k}
-   if(identity!==d.k)return;ws.identity=identity;
+   if(identity!==d.k||d.t!=='hello'&&!room.playerKeys.has(identity))return;ws.identity=identity;
    send(room.host,{type:'event',event:'act',data:d});
   }else if(m.event==='st'&&isHost){
    const d=m.data||{};if(!d.to||!d.state)return;
    for(const peer of room.clients)if(peer!==ws&&!peer.spectator&&peer.identity===d.to)send(peer,{type:'event',event:'st',data:d});
   }else if(m.event==='voice'){
    const d=m.data||{};
-   if(!room.playerKeys.has(identity)||d.from!==identity||!['hello','offer','answer','ice','bye','prefs','reset'].includes(d.kind)||typeof d.session!=='string'||!/^[-a-f0-9]{36}$/.test(d.session))return;
+   if((ws.spectator?!watchAllowed(ws.watchGrant,room):!room.playerKeys.has(identity))||d.from!==identity||!['hello','offer','answer','ice','bye','prefs','reset'].includes(d.kind)||typeof d.session!=='string'||!/^[-a-f0-9]{36}$/.test(d.session))return;
    if(d.kind==='hello'||d.kind==='prefs'){
     if(d.kind==='prefs'&&ws.voiceSession!==d.session)return;
     const v=d.data||{},valid=x=>['everyone','friends','none'].includes(x)?x:'none',blocks=x=>new Set((Array.isArray(x)?x:[]).filter(k=>typeof k==='string'&&/^[a-f0-9]{16}$/.test(k)).slice(0,16));
@@ -169,11 +200,11 @@ wss.on('connection',ws=>{
    if(!ws.voicePrefs||ws.voiceSession!==d.session)return;
    if(d.kind==='bye'){ws.voicePrefs=null;ws.voiceSession=null;voicePolicies(room);return}
    if(typeof d.to!=='string'||d.to===identity)return;
-   const peer=[...room.clients].find(p=>!p.spectator&&p.voicePrefs&&p.voiceIdentity===d.to);
+   const peer=[...room.clients].find(p=>p.voicePrefs&&p.voiceIdentity===d.to&&(!ws.spectator&&!p.spectator&&validPlayer(room,p)||pairGrant(room,ws,p)?.voice));
    if(peer)send(peer,{type:'event',event:'voice',data:{from:identity,to:d.to,session:d.session,kind:d.kind,data:d.data}});
 
   }
  });
- ws.on('close',()=>{if(!room)return;room.clients.delete(ws);voicePolicies(room);recheckWatchers(room);if(isHost&&room.host===ws){const saved=room;setTimeout(()=>{if(saved.host===ws&&ws.readyState!==WebSocket.OPEN){for(const peer of saved.clients)peer.close();rooms.delete(saved.code)}},600000).unref()}});
+ ws.on('close',()=>{if(!room)return;room.clients.delete(ws);for(const p of room.clients)p.permissions?.delete(ws.identity);updateComms(room);recheckWatchers(room);if(isHost&&room.host===ws){const saved=room;setTimeout(()=>{if(saved.host===ws&&ws.readyState!==WebSocket.OPEN){rooms.delete(saved.code);for(const peer of saved.clients){send(peer,{type:'event',event:'room-ended',data:{reason:'The host did not reconnect within ten minutes.'}});peer.close()}}},600000).unref()}});
 });
 server.listen(PORT,()=>console.log('Garbage Rummy running on port '+PORT));

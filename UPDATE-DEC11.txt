@@ -1,0 +1,13 @@
+GARBAGE RUMMY — MENU, REJOIN & SPECTATOR COMMUNICATION UPDATE
+
+Install: extract the ZIP, upload the files to your GitHub repository ROOT (replace existing files and add comms.js), commit and let Render redeploy. Refresh all devices together. Existing Render/Supabase/TURN environment settings stay the same. No database schema changes. A deployment restarts the in-memory game server, so finish any live game before deploying.
+
+The Game menu contains Friends, Voice settings, Chat, Spectator communications and Living room (keep game). The player badge is fixed bottom center. The turn banner and active seat have stronger gold highlighting.
+
+Accidental navigation: use Game > Living room (keep game), then Enter game room. A browser reload or relaunch on the same browser can recover the saved seat/game if the original server room is still running. The host has a ten-minute reconnect window while disconnected; the host's device retains the game engine checkpoint. An intentional permanent leave, end of game, cleared site data or server restart can prevent recovery.
+
+Spectators: use Friends > Spectate when a friend has a watchable game. Tap a human seat to request private communications. That player can allow voice, chat, both or decline. Approved connections appear under Communications in the spectator view and Game > Spectator communications for the player. Voice requires both users to join voice and permit the individual mic/speaker directions. Disconnect permissions revokes both channels. Permission must be granted again after a disconnect. Private player hands are not sent to spectators.
+
+Joining an in-progress game: a spectator can select Request to join if there is a bot. The host approves or declines. The first available bot is replaced; its cards, score, seat and current progress are inherited. The host remains the authority. All devices must run the same version.
+
+Validation: all JavaScript files and extracted inline scripts passed Node syntax checks. Simulated WebSocket server tests passed for unauthorized spectator access, approved private chat/voice pair isolation, revocation, seat credential matching, promotion, rejoin and game closure. Real browser rendering, actual WebRTC microphone/audio and live Supabase/Render integration have not been tested in this environment. Retain the original ZIP for rollback.
