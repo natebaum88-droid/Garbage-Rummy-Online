@@ -1,0 +1,31 @@
+GARBAGE RUMMY
+Junkyard deck for the mobile game
+
+Updating the existing game
+1. Finish any game in progress. Redeploying restarts the room server.
+2. Back up the current version. The two updated files are based on the
+   December 11 Menu, Rejoin and Spectator version.
+3. Replace index.html and spectator.js in the top level of your GitHub
+   repository. Keep both files together in one commit. If you have made
+   other changes to either file since that version, merge those edits first.
+4. Deploy the commit on Render. When the deployment is live, reopen the
+   game on each device. Keep your current game URL and hosting settings.
+5. Choose Enter game room, then Play vs bots and Start game. Look for the
+   custom back on the draw pile and the illustrated cards in your hand.
+
+This archive contains the full game. The other existing game files are
+unchanged. No database or server changes are needed for the deck update.
+
+What changed
+All 52 faces and the matching back are embedded in index.html as 500 x 700
+WebP images. The viewer for spectators uses the same faces and back. The
+two Jokers are stored with the art for future use. Each deck in play still
+has 52 cards. Twos remain wild. Card spacing now accounts for the player's
+badge, the phone's bottom inset and the angled corners of the hand.
+
+Checks
+The deck was checked against the original images. Local browser testing
+covered phone and tablet layouts, a 12-card hand, touch selection, card
+reordering, and two local players drawing, laying down and taking a discard.
+The spectator display was checked with a public game snapshot.
+The hosted game and physical phones were not used in these tests.
