@@ -19,10 +19,82 @@ function recheckWatchers(r){for(const w of r.clients)if(w.spectator&&w.watchGran
 function bindFriendConnection(proof,id){if(typeof proof!=='string'||!/^[a-f0-9]{64}$/.test(proof))return;for(const r of rooms.values())for(const w of r.clients)if(!w.spectator&&w.readyState===WebSocket.OPEN&&w.presenceProof===proof){w.friendIdentity=id;return}}
 
 const db=process.env.SUPABASE_SERVICE_ROLE_KEY;
-const dbUrl="https://yyqsuopqndafiblicngm.supabase.co/rest/v1/gr_social_snapshot";
+const grSupabaseBase='https://yyqsuopqndafiblicngm.supabase.co',grPublishableKey='sb_publishable_M_PmLfJsieuM1l-dOapWLQ_nn0oogmT';
+const dbUrl=grSupabaseBase+'/rest/v1/gr_social_snapshot';
 const dbHeaders={apikey:db,Authorization:"Bearer "+db,"Content-Type":"application/json"};
 async function loadCloud(){if(!db)throw Error("Configure SUPABASE_SERVICE_ROLE_KEY");const r=await fetch(dbUrl+"?id=eq.1&select=data",{headers:dbHeaders});if(!r.ok)throw Error("Social database unavailable");const rows=await r.json();if(rows.length){profiles.clear();for(const p of rows[0].data)profiles.set(p.id,p)}else await saveCloud()}
 async function saveCloud(){const r=await fetch(dbUrl,{method:"POST",headers:{...dbHeaders,Prefer:"resolution=merge-duplicates"},body:JSON.stringify({id:1,data:[...profiles.values()]})});if(!r.ok)throw Error("Social database write failed")}
+// A username can request mail to its owner's saved inbox. Only the server
+// handles the lookup. No address, profile or lookup result goes to the caller.
+const recoveryWindows=new Map();
+const recoverySalt=crypto.randomBytes(32);
+function recoveryAllowed(kind,raw,cap,windowMs){
+ const now=Date.now();
+ for(const [key,slot] of recoveryWindows)if(slot.until<=now)recoveryWindows.delete(key);
+ const key=crypto.createHmac('sha256',recoverySalt).update(kind+'|'+raw).digest('hex');
+ let slot=recoveryWindows.get(key);
+ if(!slot){
+  if(recoveryWindows.size>=2000)return false;
+  slot={n:0,until:now+windowMs};recoveryWindows.set(key,slot);
+ }
+ return ++slot.n<=cap;
+}
+async function recoveryLookup(route){
+ const r=await fetch(grSupabaseBase+route,{headers:dbHeaders,signal:AbortSignal.timeout(8000),redirect:'error'});
+ if(r.status===404)return null;
+ if(!r.ok)throw Error('lookup');
+ return r.json();
+}
+async function sendAccountReminder(handle){
+ // Exact username match. A generated friend code works only on a linked account.
+ const q=new URLSearchParams({username:'eq.'+handle,select:'id',limit:'2'});
+ const rows=await recoveryLookup('/rest/v1/profiles?'+q);
+ if(!Array.isArray(rows)||rows.length>1)return;
+ let id=rows[0]?.id;
+ if(!id&&/^[0-9a-f]{12}$/.test(handle)){
+  const snapshot=await recoveryLookup('/rest/v1/gr_social_snapshot?id=eq.1&select=data');
+  const list=snapshot?.[0]?.data;
+  if(!Array.isArray(list))return;
+  const matches=list.filter(p=>!p.username&&p.accountId&&String(p.id).slice(0,12).toLowerCase()===handle);
+  if(matches.length!==1)return;
+  id=matches[0].accountId;
+ }
+ if(!/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(id||''))return;
+ const user=await recoveryLookup('/auth/v1/admin/users/'+id);
+ if(user?.id!==id||!user.email||!user.email_confirmed_at||user.deleted_at||user.is_anonymous)return;
+ if(!recoveryAllowed('owner',id,1,60000))return;
+ // Use the normal Supabase recovery email. The destination is Supabase's configured
+ // Site URL, never a host, return URL or email supplied with this request.
+ const r=await fetch(grSupabaseBase+'/auth/v1/recover',{
+  method:'POST',headers:{apikey:grPublishableKey,'Content-Type':'application/json'},
+  body:JSON.stringify({email:user.email}),signal:AbortSignal.timeout(12000),redirect:'error'
+ });
+ if(!r.ok&&r.status!==429)throw Error('delivery');
+}
+async function requestAccountReminder(req,res){
+ const reply=status=>{res.writeHead(status,{'Content-Type':'application/json','Cache-Control':'no-store'});res.end(status===202?'{"accepted":true}':'{}')};
+ if(req.method!=='POST')return reply(405);
+ if(req.headers['sec-fetch-site']==='cross-site')return reply(403);
+ if(!/^application\/json(?:\s*;|$)/i.test(req.headers['content-type']||''))return reply(415);
+ if(!db)return reply(503);
+ let handle='';
+ try{
+  let raw='';
+  for await(const part of req){raw+=part;if(raw.length>512)return reply(413)}
+  const data=JSON.parse(raw);
+  if(typeof data?.username==='string')handle=data.username.trim().toLowerCase();
+ }catch{return reply(400)}
+ if(!/^[a-z0-9_]{3,24}$/.test(handle))return reply(400);
+ // Render's proxy adds the connecting address at the right-hand end.
+ const forwarded=process.env.RENDER==='true'&&String(req.headers['x-forwarded-for']||'').split(',').at(-1).trim();
+ const ip=forwarded||req.socket.remoteAddress||'unknown';
+ if(!recoveryAllowed('ip',ip,10,15*60000))return reply(429);
+ const allowed=recoveryAllowed('handle',handle,1,60000)&&recoveryAllowed('app','all',40,5*60000);
+ reply(202);
+ // Mask account existence, duplicates and provider errors, including their timing.
+ if(allowed)setImmediate(()=>sendAccountReminder(handle).catch(()=>console.warn('Account recovery could not complete. Check the Auth and mail settings.')));
+}
+
 let socialQueue=Promise.resolve(),loaded=false;
 const store=process.env.SOCIAL_STORE||path.join(__dirname,'social-data.json');
 try{for(const p of JSON.parse(fs.readFileSync(store,'utf8')))profiles.set(p.id,p)}catch(e){if(e.code!=='ENOENT')console.error('Social storage:',e.message)}
@@ -37,8 +109,8 @@ async function social(req,res){
  if(typeof token!=='string'||!/^[a-f0-9]{64}$/.test(token))return reply(400,{error:'Invalid identity'});
  let account=null;
  if(d.accessToken){
- const base='https://yyqsuopqndafiblicngm.supabase.co';
- const headers={apikey:'sb_publishable_M_PmLfJsieuM1l-dOapWLQ_nn0oogmT',Authorization:'Bearer '+d.accessToken};
+ const base=grSupabaseBase;
+ const headers={apikey:grPublishableKey,Authorization:'Bearer '+d.accessToken};
  const u=await fetch(base+'/auth/v1/user',{headers});if(!u.ok)return reply(401,{error:'Please sign in again.'});
  const user=await u.json();
  const r=await fetch(base+'/rest/v1/profiles?id=eq.'+encodeURIComponent(user.id)+'&select=username,display_name',{headers});
@@ -99,6 +171,7 @@ types['/livingroom.png']='image/png';types['/house.js']='application/javascript'
 const server=http.createServer((req,res)=>{
  const pathname=new URL(req.url,'http://localhost').pathname;
  if(pathname==='/api/ice'){let iceServers=[{urls:'stun:stun.l.google.com:19302'}];try{if(process.env.TURN_URL&&process.env.TURN_SECRET){const username=Math.floor(Date.now()/1000+3600)+':rummy';iceServers.push({urls:process.env.TURN_URL.split(','),username,credential:crypto.createHmac('sha1',process.env.TURN_SECRET).update(username).digest('base64')})}}catch{};res.writeHead(200,{'Content-Type':'application/json','Cache-Control':'no-store'});return res.end(JSON.stringify({iceServers}))}
+ if(pathname==='/api/account-reminder'){void requestAccountReminder(req,res).catch(()=>{if(!res.headersSent)res.writeHead(500);res.end()});return}
  if(pathname==='/api/social'){socialQueue=socialQueue.then(()=>social(req,res)).catch(console.error);return}
  const file=pathname==='/'?'index.html':pathname.slice(1);
  if(!Object.hasOwn(types,pathname)){res.writeHead(404);return res.end('Not found')}

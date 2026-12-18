@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en"><head><meta charset="utf-8"><title>Garbage Rummy — Rustic Upstairs Edition</title>
+<html lang="en"><head><meta charset="utf-8"><meta name="referrer" content="no-referrer"><script src="/account.js?v=recovery1"></script><title>Garbage Rummy — Rustic Upstairs Edition</title>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <style>
 :root{--gr-badge-space:64px;--gr-safe-bottom:env(safe-area-inset-bottom,0px)}
@@ -32,7 +32,55 @@ table{width:100%;border-collapse:collapse}td,th{padding:3px;text-align:center}h1
 .buy-spotlight .big-discard.red{color:#d32b2b}.buy-spotlight .big-discard .pip{font-size:48px;text-align:center;line-height:1}.buy-spotlight .big-discard .corner-bottom{transform:rotate(180deg);align-self:flex-end}
 .buy-spotlight .buy-info{display:flex;flex-direction:column;gap:8px;text-align:center;min-width:130px}.buy-spotlight .buy-clock{font-size:26px;color:#ffe39a;font-weight:800}.buy-spotlight .buy-info small{font-size:12px}.buy-spotlight button{font-size:17px;background:#e2ad31}.buy-spotlight button:disabled{opacity:.5}
 @media(max-width:380px){.buy-spotlight{gap:8px;padding:9px}.buy-spotlight .big-discard{width:78px;height:110px;font-size:24px}.buy-spotlight .big-discard .pip{font-size:38px}}
-</style><link rel="manifest" href="/manifest.webmanifest"><meta name="theme-color" content="#24170f"><meta name="apple-mobile-web-app-capable" content="yes"><style>.buy-spotlight .gr-art-discard{padding:0;border:0;object-fit:fill;background:none}.mc.gr-art-mini,.mp2 .mc.gr-art-mini{width:36px;height:50px;padding:0;object-fit:fill;vertical-align:middle;background:none;border-radius:4px}</style><style>.gr-meld-viewer{position:fixed;right:8px;top:25%;width:min(320px,42vw);max-height:49vh;z-index:25;background:#24170ff5;border:1px solid #d4a45a;box-shadow:0 4px 18px #0009;overscroll-behavior:contain}.gr-meld-viewer .mg{display:block}.gr-meld-viewer .mm{margin:5px 0;overflow-x:auto;border:1px solid #8e6838}.gr-meld-viewer .mm>div{white-space:nowrap}.gr-meld-viewer .mc.gr-art-mini{width:43px;height:60px}.gr-meld-viewer .mm.ok{outline:2px solid #e9bd60}</style><style>.gr-round-scores{position:fixed;inset:0;margin:auto;width:min(92vw,540px);max-height:82dvh;height:max-content;overflow:auto;box-sizing:border-box;color:#fff0d0;background:#24170f;border:2px solid #d6a65a;z-index:2147483647;pointer-events:auto}.gr-round-scores table{width:100%;border-collapse:collapse}.gr-round-scores td,.gr-round-scores th{padding:5px;border-bottom:1px solid #765332;text-align:right}.gr-round-scores td:first-child,.gr-round-scores th:first-child{text-align:left}.gr-round-scores::backdrop{background:#0008}</style></head><body><canvas id="cv"></canvas><div id="voicebar" style="position:fixed;right:8px;bottom:calc(env(safe-area-inset-bottom,0px) + 8px);z-index:60;display:none;gap:5px;align-items:center;background:#21170eee;border-radius:12px;padding:5px;pointer-events:auto"><button id="voice-toggle" style="padding:8px 10px">🎤 Join voice</button><span id="voice-status" style="font-size:11px;max-width:110px">Off</span></div><div id="gr-connection" style="position:fixed;bottom:0;left:0;z-index:80;color:white;background:#321;padding:3px"></div><div id="hud"></div><div id="viewtools"><button id="lookcards">Center cards</button><button id="lookcenter">Look ahead</button><label>Lean <input id="leancontrol" type="range" min="0" max="0.75" step="0.01" value="0.20"></label></div>
+</style><link rel="manifest" href="/manifest.webmanifest"><meta name="theme-color" content="#24170f"><meta name="apple-mobile-web-app-capable" content="yes"><style>.buy-spotlight .gr-art-discard{padding:0;border:0;object-fit:fill;background:none}.mc.gr-art-mini,.mp2 .mc.gr-art-mini{width:36px;height:50px;padding:0;object-fit:fill;vertical-align:middle;background:none;border-radius:4px}</style><style>
+#gr-my-melds[hidden],.gr-meld-viewer[hidden],body.gr-living-active #gr-my-melds,body.gr-living-active .gr-meld-viewer{display:none!important}
+#gr-my-melds{position:fixed;left:50%;transform:translateX(-50%);display:flex;width:max-content;max-width:calc(100vw - 16px);gap:9px;z-index:17;overflow-x:auto;overflow-y:hidden;overscroll-behavior:contain;touch-action:pan-x;scrollbar-width:none;filter:drop-shadow(0 3px 3px #130b05a8)}
+#gr-my-melds::-webkit-scrollbar{display:none}
+#gr-my-melds button{padding:2px;flex:none;display:flex;border-radius:7px;background:#332013;border:2px solid #e7bb6b;cursor:pointer;touch-action:pan-x}
+.gr-mface{display:block;position:relative;flex:none;width:var(--gr-peek);height:var(--gr-mh)}
+.gr-mface:last-child{width:var(--gr-mw)}
+.gr-mface img{display:block;height:var(--gr-mh);width:var(--gr-mw);border-radius:3px;pointer-events:none;box-shadow:-1px 0 1px #4c291cb0}
+.gr-index{position:absolute;top:0;left:0;display:flex;align-items:center;flex-direction:column;width:var(--gr-pip);border-radius:3px 0 4px 0;color:#130e0b;background:#fff5d9;font:700 min(15px,var(--gr-pip))/1 Georgia,serif;padding:1px 0 2px;font-variant-numeric:lining-nums;box-shadow:1px 1px 1px #63280055}
+.gr-index b{font:bold calc(var(--gr-pip) * .91)/1 Georgia,serif;letter-spacing:-.4px}
+.gr-index.gr-red{color:#b90f18}
+.gr-meld-viewer{position:fixed;right:calc(8px + env(safe-area-inset-right,0px));top:calc(8px + env(safe-area-inset-top,0px));z-index:84;width:min(342px,calc(100vw - 16px));max-height:calc(var(--gr-limit,52vh) - 8px - env(safe-area-inset-top,0px));background:#25180ffb;color:#fff3da;border:1px solid #d5a868;border-radius:15px;display:flex;flex-direction:column;pointer-events:auto;box-shadow:0 8px 30px #1c0b0180;overflow:hidden;font:14px/1.25 system-ui;isolation:isolate}
+.gr-meld-head{padding:6px 8px 6px 13px;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid #9f7c55;background:#392618;flex:none;font-size:16px}
+.gr-meld-head button{font-size:13px;background:#f0c275;color:#241307;padding:9px 12px;border-radius:9px;min-width:66px}
+.gr-meld-scroll{flex:1 1 auto;min-height:0;position:relative;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;touch-action:pan-y pan-x;-webkit-overflow-scrolling:touch;scrollbar-width:thin;scrollbar-color:#dda956 #24160f;padding:1px 7px 7px;scroll-padding-top:6px}
+.gr-meld-row{margin-top:6px;padding:6px 7px 7px;border-radius:10px;cursor:pointer;background:#402c1e;border:1px solid #765435;min-width:0}
+.gr-meld-info{display:flex;align-items:center;gap:8px;line-height:1.3;margin-bottom:5px}
+.gr-meld-info strong{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1;font-size:13px}
+.gr-meld-info span{color:#ffda9a;font-size:12px;font-weight:600}
+.gr-meld-info em{font-size:11px;font-style:normal;font-weight:bold;color:#b4ffbd}
+.gr-row-cards{overflow-x:auto;overflow-y:hidden;display:flex;gap:4px;overscroll-behavior-x:contain;touch-action:pan-x pan-y;scrollbar-width:thin;scrollbar-color:#b88b53 #402c1e}
+.gr-row-cards .gr-art-mini{flex:none;display:block;width:clamp(39px,7.5vh,53px);height:auto;aspect-ratio:5/7;border-radius:4px;pointer-events:none;box-shadow:0 1px 2px #180a05}
+.gr-meld-row.focused{border-color:#ffcd69}
+.gr-meld-row.fits,#gr-my-melds button.fits{border-color:#a3f9b6;background:#224831;box-shadow:inset 0 0 0 1px #a3f9b6}
+.gr-meld-row:focus-visible,.gr-meld-head button:focus-visible{outline:2px solid #ffd986;outline-offset:-2px}
+#hud .play-row .gr-meld-button{background:#38261af5;border-color:#dcb272;color:#ffebbd}
+#hud .play-row button{padding:8px 10px;min-height:36px}
+@media(max-width:420px){#hud .play-row button{font-size:12px;padding:7px;min-height:35px}}
+@media(orientation:landscape) and (max-height:580px){
+ .gr-meld-viewer{width:min(305px,43vw)}
+ .gr-meld-head{padding:4px 6px 4px 10px;font-size:14px}
+ .gr-meld-head button{padding:7px 10px}
+ .gr-meld-info{margin-bottom:3px}
+ .gr-meld-row{padding:4px 5px;margin-top:4px}
+ .gr-meld-scroll{padding:0 5px 5px}
+ #hud .play-row button{font-size:12px;padding:5px 10px;min-height:31px}
+ #hud .play-row{gap:5px}
+ #hud.gr-playing{gap:3px;padding-top:calc(env(safe-area-inset-top,0px) + 4px)}
+ #hud.gr-playing .bar{gap:2px;padding:3px 8px}
+ #hud.gr-playing .bar>small{font-size:11px;line-height:1.15}
+ #hud.gr-playing .gr-turn-banner{padding:3px;font-size:13px}
+ #hud.gr-playing .msg{font-size:11px;min-height:14px;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+}
+@media(orientation:landscape) and (max-height:450px){
+ #hud.gr-laid .play-row{justify-content:flex-end;padding-right:8px}
+ #hud.gr-laid .msg{align-self:center;max-width:94%;padding:1px 8px;background:#24170fdd;border-radius:5px}
+}
+
+</style><style>.gr-round-scores{position:fixed;inset:0;margin:auto;width:min(92vw,540px);max-height:82dvh;height:max-content;overflow:auto;box-sizing:border-box;color:#fff0d0;background:#24170f;border:2px solid #d6a65a;z-index:2147483647;pointer-events:auto}.gr-round-scores table{width:100%;border-collapse:collapse}.gr-round-scores td,.gr-round-scores th{padding:5px;border-bottom:1px solid #765332;text-align:right}.gr-round-scores td:first-child,.gr-round-scores th:first-child{text-align:left}.gr-round-scores::backdrop{background:#0008}</style></head><body><canvas id="cv"></canvas><div id="voicebar" style="position:fixed;right:8px;bottom:calc(env(safe-area-inset-bottom,0px) + 8px);z-index:60;display:none;gap:5px;align-items:center;background:#21170eee;border-radius:12px;padding:5px;pointer-events:auto"><button id="voice-toggle" style="padding:8px 10px">🎤 Join voice</button><span id="voice-status" style="font-size:11px;max-width:110px">Off</span></div><div id="gr-connection" style="position:fixed;bottom:0;left:0;z-index:80;color:white;background:#321;padding:3px"></div><div id="hud"></div><div id="viewtools"><button id="lookcards">Center cards</button><button id="lookcenter">Look ahead</button><label>Lean <input id="leancontrol" type="range" min="0" max="0.75" step="0.01" value="0.20"></label></div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 
 <script>
@@ -430,6 +478,101 @@ function syncOrder(){const h=((G&&G.hands&&G.hands[me])||[]).filter(x=>!privateM
  for(const id in hp)if(!ord.includes(+id)){handG.remove(hp[id]);delete hp[id]}
  ord.forEach(id=>{if(hp[id])return;const pv=new THREE.Object3D(),m=card(id);m.rotation.x=Math.PI/2;m.position.y=CH/2;m.userData.id=id;pv.add(m);pv.position.set(0,-.25,0);handG.add(pv);hp[id]=pv})}
 function labelPlane(words,w,h){const c=document.createElement('canvas');c.width=256;c.height=256;const q=c.getContext('2d');q.fillStyle='#f8ddb0';q.font='bold 36px system-ui';q.textAlign='center';words.split('\n').forEach((line,i)=>q.fillText(line,128,105+i*48));const t=new THREE.CanvasTexture(c);const o=new THREE.Mesh(new THREE.PlaneGeometry(w,h),new THREE.MeshBasicMaterial({map:t,transparent:true,depthTest:true,depthWrite:false,side:THREE.DoubleSide}));o.rotation.x=-Math.PI/2;return o}
+let showM=false,focusM=null;
+const grTray=document.createElement('div'),grViewer=document.createElement('aside');
+grTray.id='gr-my-melds';grTray.hidden=true;grTray.setAttribute('role','group');grTray.setAttribute('aria-label','Your melds on the table');
+grViewer.className='gr-meld-viewer';grViewer.hidden=true;grViewer.setAttribute('aria-label','Table melds');
+grViewer.innerHTML='<div class="gr-meld-head"><b>Melds</b><button data-a="tm" aria-label="Close meld viewer">Close ✕</button></div><div class="gr-meld-scroll" tabindex="0"></div>';
+document.body.append(grTray,grViewer);
+const grMeldScroll=grViewer.querySelector('.gr-meld-scroll');
+let grTrayEntries=[],grPileGroup=null,grMeldKey='',grSizeKey='',grTrayKey='';
+const grText=value=>String(value).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const grRank=r=>RK[r]||r;
+const grMeldName=m=>m.k==='s'?(m.r?'Set of '+grRank(m.r)+'s':'Wild set'):'Run '+grRank(m.a)+'–'+grRank(m.a+m.ids.length-1)+' '+SU[m.s];
+const grFits=m=>G.ph==='play'&&G.turn===me&&G.drawn&&G.down[me]&&sel!=null&&!!tryAdd(m,sel);
+function grMeldFace(id){
+ const rank=grRank(rk(id)),s=su(id);
+ return '<span class="gr-mface"><img draggable="false" alt="'+rank+SU[s]+'" data-face="'+id+'"><span aria-hidden="true" class="gr-index '+(s===1||s===2?'gr-red':'')+'"><b>'+rank+'</b>'+SU[s]+'</span></span>';
+}
+function grMeldButton(){
+ if(!G.melds.length||G.ph!=='play')return '';
+ return '<button data-a="tm" class="gr-meld-button" aria-expanded="'+showM+'">Melds ('+G.melds.length+')</button>';
+}
+function grRefreshMelds(live){
+ const entries=live&&G.ph==='play'?G.melds.map((m,i)=>({m,i,ok:grFits(m)})):[];
+ if(!entries.length){showM=false;focusM=null}
+ grTrayEntries=entries.filter(e=>e.m.o===me);
+ const trayKey=JSON.stringify(grTrayEntries);
+ if(trayKey!==grTrayKey){
+ grTrayKey=trayKey;
+ const left=grTray.scrollLeft;
+ grTray.hidden=!grTrayEntries.length;
+ grTray.innerHTML=grTrayEntries.map(({m,i,ok})=>'<button type="button" class="gr-table-group'+(ok?' fits':'')+'" data-m="'+i+'" aria-label="'+grMeldName(m)+(ok?', play selected card here':'')+'">'+m.ids.map(grMeldFace).join('')+'</button>').join('');
+ for(const img of grTray.querySelectorAll('img[data-face]'))img.src=grCardArt(+img.dataset.face);
+ grTray.scrollLeft=left;
+ }
+ grSizeKey='';
+ const wasHidden=grViewer.hidden;
+ grViewer.hidden=!showM;
+ if(!showM){grMeldKey='';grMeldScroll.replaceChildren();return}
+ const owners=[...new Set(entries.map(e=>e.m.o))].sort((a,b)=>a===me?-1:b===me?1:a-b);
+ const key=JSON.stringify([entries,owners.map(o=>G.pl[o].name),me,focusM]);
+ if(key===grMeldKey)return;
+ grMeldKey=key;
+ const scroll=wasHidden?0:grMeldScroll.scrollTop;
+ const offsets=new Map(Array.from(grMeldScroll.querySelectorAll('[data-m]'),row=>[row.dataset.m,row.querySelector('.gr-row-cards').scrollLeft]));
+ grViewer.querySelector('.gr-meld-head b').textContent='Melds ('+entries.length+')';
+ grMeldScroll.innerHTML=owners.map(o=>{
+  const player=o===me?'You':grText(G.pl[o].name);
+  return '<section>'+entries.filter(e=>e.m.o===o).map(({m,i,ok})=>
+   '<div class="gr-meld-row'+(ok?' fits':'')+(i===focusM?' focused':'')+'" role="button" tabindex="0" data-m="'+i+'">'+
+   '<div class="gr-meld-info"><strong>'+player+'</strong><span>'+grMeldName(m)+'</span>'+(ok?'<em>Fits</em>':'')+'</div>'+
+   '<div class="gr-row-cards">'+m.ids.map(id=>'<img draggable="false" class="gr-art-mini" data-face="'+id+'" alt="'+grRank(rk(id))+SU[su(id)]+'">').join('')+'</div></div>'
+  ).join('')+'</section>';
+ }).join('');
+ for(const img of grMeldScroll.querySelectorAll('img[data-face]'))img.src=grCardArt(+img.dataset.face);
+ for(const row of grMeldScroll.querySelectorAll('[data-m]'))row.querySelector('.gr-row-cards').scrollLeft=offsets.get(row.dataset.m)||0;
+ grMeldScroll.scrollTop=scroll;
+ if(wasHidden&&focusM!==null){
+  const row=grMeldScroll.querySelector('[data-m="'+focusM+'"]');
+  if(row)grMeldScroll.scrollTop=row.offsetTop-4;
+ }
+}
+grViewer.addEventListener('keydown',e=>{
+ if(e.key==='Escape'){e.preventDefault();showM=false;focusM=null;render();return}
+ const row=e.target.closest('[data-m]');
+ if(row&&['Enter',' '].includes(e.key)){e.preventDefault();row.click()}
+});
+// Only the local player's public groups use the front-facing tray. Base its
+// clearance on the raised hand, so selecting a card never hides it or shifts a target.
+function grPlaceMelds(n,lift){
+ if(!grPileGroup)return;
+ const key=[n,innerWidth,innerHeight,grHandClearance,handG.position.y,lift].join('/');
+ if(grSizeKey===key)return;
+ grSizeKey=key;
+ const tan=Math.tan(cam.fov*Math.PI/360);
+ const high=handG.position.y+(CH+lift+.003)*handG.scale.y;
+ const handTop=innerHeight*(.5-high/(2*tan*(-HZ+.013)));
+ const limit=Math.floor(handTop-8);
+ grViewer.style.setProperty('--gr-limit',Math.max(80,limit)+'px');
+ grPileGroup.position.set(0,0,0);
+ if(!grTrayEntries.length)return;
+ const h=Math.round(Math.max(44,Math.min(94,innerHeight*(cam.aspect>=1?.134:.102))));
+ const top=limit-h;
+ const cardWidth=Math.floor((h-8)*5/7);
+ const g=grTrayEntries.length,cards=grTrayEntries.reduce((v,e)=>v+e.m.ids.length,0);
+ const usable=Math.min(innerWidth-20,cam.aspect>=1?innerWidth*.535:920,920)-g*(cardWidth+8)-(g-1)*9;
+ const peek=Math.max(16,Math.min(cardWidth,Math.floor(usable/Math.max(1,cards-g))));
+ grTray.style.setProperty('--gr-mw',cardWidth+'px');
+ grTray.style.setProperty('--gr-mh',(h-8)+'px');
+ grTray.style.setProperty('--gr-peek',peek+'px');
+ grTray.style.setProperty('--gr-pip',Math.min(16,peek-1,Math.floor(cardWidth*.5))+'px');
+ grTray.style.top=top+'px';
+ // Keep the draw and discard targets together just above the tray on short screens.
+ const rise=Math.max(0,(.558-top/innerHeight)*2*tan*1.75);
+ grPileGroup.position.set(0,.89*rise,-.45*rise);
+}
+
 function build3d(){const live=G&&G.hands&&G.ph!='lobby'&&me>=0;
  const key=live?G.pl.map(p=>p.name).join()+me:'';
  if(key!=seatKey){seatKey=key;clr(seatG);HEADS.length=0;ANIM.length=0;SEATG.length=0;if(live)G.pl.forEach((p,s)=>{const th=ang(s),g=new THREE.Group();g.position.set(Math.sin(th)*seatRadius(),0,Math.cos(th)*seatRadius());g.rotation.y=th;seatG.add(g);
@@ -452,28 +595,29 @@ function build3d(){const live=G&&G.hands&&G.ph!='lobby'&&me>=0;
   hd.position.y=1.22;hd.castShadow=true;g.add(hd);HEADS[s]=hd;const tb=cyl(.19,.22,.55,sh.getHex(),0,.8,0,g,16);
   [-1,1].forEach(sd=>{const a=cyl(.045,.045,.4,sh.getHex(),sd*.22,.92,-.2,g,8);a.rotation.x=Math.PI/2;const hh=new THREE.Mesh(new THREE.SphereGeometry(.05,8,8),skin);hh.position.set(sd*.14,.95,-.42);g.add(hh)});
   const t=tag(p.name);t.position.y=1.5;g.add(t)})}
- clr(dyn);syncOrder();if(G&&G.eid&&G.eid!=lastEid){lastEid=G.eid;if(G.ev&&G.ev.s!=me){animateCardAction(G.ev.s,G.ev.t);if(['lay','buy','out','chat'].includes(G.ev.t))say(G.ev.s,pick((CHR[G.pl[G.ev.s].name]?.L||[])[({lay:0,buy:1,out:2})[G.ev.t]??3]||LN[G.ev.t]||LN.chat))}}if(!live)return;
+ clr(dyn);syncOrder();grPileGroup=null;grRefreshMelds(live);if(G&&G.eid&&G.eid!=lastEid){lastEid=G.eid;if(G.ev&&G.ev.s!=me){animateCardAction(G.ev.s,G.ev.t);if(['lay','buy','out','chat'].includes(G.ev.t))say(G.ev.s,pick((CHR[G.pl[G.ev.s].name]?.L||[])[({lay:0,buy:1,out:2})[G.ev.t]??3]||LN[G.ev.t]||LN.chat))}}if(!live)return;
  HEADS.forEach((h,s)=>h&&h.material.emissive.setHex(G.turn==s&&G.ph=='play'?0x886600:0));
- const pile=Math.max(.015,Math.min(.06,(G.pn||0)*.0006)),pm=new THREE.Mesh(new THREE.BoxGeometry(CW,pile,CH),[ed,ed,bk,ed,ed,ed]);pm.scale.set(2,1,2);pm.position.set(-.22,.75+pile/2,-.18);pm.rotation.y=.1;pm.castShadow=true;pm.userData.pile='p';dyn.add(pm);pm.visible=true;
- if(!(G.pn>0)){const stockLabel=labelPlane('DRAW\nPILE',.34,.37);stockLabel.position.set(-.22,.785,-.18);stockLabel.userData.pile='p';dyn.add(stockLabel)}
+ grPileGroup=new THREE.Group();dyn.add(grPileGroup);
+ const pile=Math.max(.015,Math.min(.06,(G.pn||0)*.0006)),pm=new THREE.Mesh(new THREE.BoxGeometry(CW,pile,CH),[ed,ed,bk,ed,ed,ed]);pm.scale.set(2,1,2);pm.position.set(-.22,.75+pile/2,-.18);pm.rotation.y=.1;pm.castShadow=true;pm.userData.pile='p';grPileGroup.add(pm);pm.visible=true;
+ if(!(G.pn>0)){const stockLabel=labelPlane('DRAW\nPILE',.34,.37);stockLabel.position.set(-.22,.785,-.18);stockLabel.userData.pile='p';grPileGroup.add(stockLabel)}
  const cu=G.turn==me&&G.ph=='play'&&!G.drawn,by=!cu&&G.ph=='play'&&!G.drawn&&!G.down[me]&&G.top!=null;
- [[-.22,cu],[.22,cu||by||(G.turn==me&&G.ph=='play'&&G.drawn&&sel!=null)]].forEach(([x,on],i)=>{if(!on)return;const rg=new THREE.Mesh(new THREE.RingGeometry(.105,.115,40),new THREE.MeshBasicMaterial({color:0xffd24a,side:2}));rg.rotation.x=-Math.PI/2;rg.position.set(x,.757,-.18);rg.userData.pile=i?'d':'p';dyn.add(rg);if(window.gr3dDealing)rg.visible=false});
+ [[-.22,cu],[.22,cu||by||(G.turn==me&&G.ph=='play'&&G.drawn&&sel!=null)]].forEach(([x,on],i)=>{if(!on)return;const rg=new THREE.Mesh(new THREE.RingGeometry(.105,.115,40),new THREE.MeshBasicMaterial({color:0xffd24a,side:2}));rg.rotation.x=-Math.PI/2;rg.position.set(x,.757,-.18);rg.userData.pile=i?'d':'p';grPileGroup.add(rg);if(window.gr3dDealing)rg.visible=false});
  // Always render the current face-up discard, even if recent-discard history is missing.
  const discardCards=(G.top!=null?[G.top]:G.ds&&G.ds.length?[G.ds[G.ds.length-1]]:[]);
  // A permanent, visibly labeled discard landing area remains even when the pile is empty
  // (for example, after the opening card is bought).
  const discardPad=new THREE.Mesh(new THREE.BoxGeometry(.23,.008,.29),mat(0x3a2518));
- discardPad.position.set(.22,.754,-.18);discardPad.userData.pile='d';dyn.add(discardPad);discardPad.visible=true;
+ discardPad.position.set(.22,.754,-.18);discardPad.userData.pile='d';grPileGroup.add(discardPad);discardPad.visible=true;
  const padBorder=new THREE.Mesh(new THREE.BoxGeometry(.25,.004,.31),mat(0xe0b46b));
- padBorder.position.set(.22,.749,-.18);dyn.add(padBorder);padBorder.visible=true;
- discardCards.forEach((id,i)=>{const c=card(id);c.scale.set(1.9,1,1.9);c.position.set(.22,.774+i*.003,-.18);c.rotation.y=0;c.userData.pile='d';dyn.add(c);c.visible=true});
+ padBorder.position.set(.22,.749,-.18);grPileGroup.add(padBorder);padBorder.visible=true;
+ discardCards.forEach((id,i)=>{const c=card(id);c.scale.set(1.9,1,1.9);c.position.set(.22,.774+i*.003,-.18);c.rotation.y=0;c.userData.pile='d';grPileGroup.add(c);c.visible=true});
  // When no card is present, show an empty discard slot instead of silently hiding it.
- if(!discardCards.length){const empty=labelPlane('DISCARD\nEMPTY',.39,.42);empty.position.set(.22,.779,-.18);empty.userData.pile='d';dyn.add(empty);empty.visible=true}
- const drawHit=new THREE.Mesh(new THREE.BoxGeometry(.22,.016,.28),new THREE.MeshBasicMaterial({visible:false}));drawHit.position.set(-.22,.79,-.18);drawHit.userData.pile='p';dyn.add(drawHit);
+ if(!discardCards.length){const empty=labelPlane('DISCARD\nEMPTY',.39,.42);empty.position.set(.22,.779,-.18);empty.userData.pile='d';grPileGroup.add(empty);empty.visible=true}
+ const drawHit=new THREE.Mesh(new THREE.BoxGeometry(.22,.016,.28),new THREE.MeshBasicMaterial({visible:false}));drawHit.position.set(-.22,.79,-.18);drawHit.userData.pile='p';grPileGroup.add(drawHit);
 
  // World-anchored meld trays: reserve the entire central disk for stock/discard.
  const ownerGroups=new Map();
- [...G.melds.map((m,i)=>({m,i})),...privateMelds.map(m=>({m,i:null}))].forEach(entry=>{const owner=entry.i===null?me:entry.m.o;if(!ownerGroups.has(owner))ownerGroups.set(owner,[]);ownerGroups.get(owner).push(entry)});
+ [...G.melds.map((m,i)=>({m,i})),...privateMelds.map(m=>({m,i:null}))].forEach(entry=>{const owner=entry.i===null?me:entry.m.o;if(owner===me&&entry.i!==null)return;if(!ownerGroups.has(owner))ownerGroups.set(owner,[]);ownerGroups.get(owner).push(entry)});
  ownerGroups.forEach((groups,owner)=>{
   const th=ang(owner),sn=Math.sin(th),cs=Math.cos(th),n=G.pl.length;
   const width=Math.min(.83,2*.91*Math.tan(Math.PI/n)*.88);
@@ -517,7 +661,10 @@ function layout(){
  const n=ord.length;
  const {dz,maxAngle,halfHeight,spc}=grFanMetrics(n);
  const edgeY=halfHeight*(1-2*grHandClearance/innerHeight);
- handG.position.y=Math.max(BY, .023-edgeY);
+ const ownTray=grTrayEntries.length>0;
+ const lift=ownTray?(cam.aspect<1?.043:.025):.075;
+ handG.position.y=Math.max(ownTray&&cam.aspect<1?BY-.037:BY,.023-edgeY);
+ grPlaceMelds(n,lift);
  ord.forEach((id,i)=>{
   const p=hp[id];if(!p)return;
   const k=i-(n-1)/2;
@@ -525,7 +672,7 @@ function layout(){
   const dr=drag&&drag.moved&&drag.id==id;
   const raised=selectedForPlay.includes(id)||id==sel||grp.includes(id)||gps.some(g=>g.includes(id));
   const tx=dr?drag.p.x/.67:k*spc;
-  const ty=dr?(drag.p.y-handG.position.y)/.67-.04:-Math.abs(u)*.025+(raised?.075:0);
+  const ty=dr?(drag.p.y-handG.position.y)/.67-.04:-Math.abs(u)*.025+(raised?lift:0);
   const tz=dr?.08:i*dz;
   const tr=dr?0:-u*maxAngle;
   const f=dr?.7:.27;
@@ -558,10 +705,14 @@ cv.addEventListener('pointerup',e=>{look=null;
  const id=drag.id, moved=drag.moved;
  const rise=drag.y-e.clientY;
  const intoTable=rise>Math.max(105,innerHeight*.095) && e.clientY<innerHeight*.73;
- if(moved && intoTable){
+ const target=moved?document.elementFromPoint(e.clientX,e.clientY):null;
+ const row=target?.closest('[data-m]');
+ if(moved&&row&&G.turn===me&&G.drawn&&G.down[me]){
+   sel=id;addTo(Number(row.dataset.m));
+ }else if(moved && intoTable&&!target?.closest('.gr-meld-viewer,#gr-my-melds')){
    ndc(e);cam.updateMatrixWorld();
    const hit=rc.intersectObjects(dyn.children,true).find(h=>h.object.userData.m!=null||h.object.userData.pile);
-   const discardScreen=new THREE.Vector3(.22,.78,-.18).project(cam);
+   const discardScreen=grPileGroup.localToWorld(new THREE.Vector3(.22,.78,-.18)).project(cam);
    const discDist=Math.hypot(e.clientX-(discardScreen.x+1)*innerWidth/2,e.clientY-(1-discardScreen.y)*innerHeight/2);
    const onDiscard=hit?.object.userData.m==null&&(discDist<Math.max(65,innerWidth*.13)||(hit&&hit.object.userData.pile==='d'));
    if(onDiscard&&G.turn===me&&G.drawn){if(wild(id)){G.msg='Wild 2s cannot be discarded';render()}else{send({t:'disc',i:id});staging=staging.filter(c=>c!==id);selectedForPlay=selectedForPlay.filter(c=>c!==id);sel=null}}
@@ -607,8 +758,8 @@ function tapPile(p){if(G.ph!='play')return;const cur=G.turn==me;
  if(cur&&!G.drawn){if(G.open&&p==='d'){send({t:'buy'});return}if(!G.open&&G.buyUntil&&Date.now()<G.buyUntil&&p!=='d'){G.msg='You have priority: tap the discard to claim it now';render();return;}send({t:'draw',f:p});}
  else if(p=='d'&&!cur&&!G.drawn&&!G.down[me]&&G.top!=null)send({t:'buy'});
  else{G.msg=cur?'You already drew — discard a card':G.down[me]?'You’ve laid down, so you can’t buy':'Wait for your turn';render()}}
-function addTo(m){const c=sel;if(c==null||!G.melds[m]||pend)return;if(!(G.turn==me&&G.drawn&&G.down[me])){G.msg='You can add to melds after drawing and laying down';render();return}if(!tryAdd(G.melds[m],c)){G.msg='That card does not fit this meld';render();return}if(wild(c)&&G.melds[m]?.k==='r'&&G.melds[m].a>3&&G.melds[m].a+G.melds[m].ids.length-1<14){pend={i:c,m,kind:'end'};render()}
- else if(ambig(G.melds[m],c)){pend={i:c,m,kind:'replace'};render()}else{sel=null;selectedForPlay=selectedForPlay.filter(x=>x!==c);send({t:'add',i:c,m});render()}}
+function addTo(m){const c=sel;if(c==null||!G.melds[m]||pend)return;if(!(G.turn==me&&G.drawn&&G.down[me])){G.msg='You can add to melds after drawing and laying down';render();return}if(!tryAdd(G.melds[m],c)){G.msg='That card does not fit this meld';render();return}if(wild(c)&&G.melds[m]?.k==='r'&&G.melds[m].a>3&&G.melds[m].a+G.melds[m].ids.length-1<14){pend={i:c,m,kind:'end'};showM=false;focusM=null;render()}
+ else if(ambig(G.melds[m],c)){pend={i:c,m,kind:'replace'};showM=false;focusM=null;render()}else{sel=null;selectedForPlay=selectedForPlay.filter(x=>x!==c);send({t:'add',i:c,m});render()}}
 // Discard controls: drag a card to discard, or tap card then tap discard pile.
 // ---- HUD ----
 const tot=s=>G.sc[s].reduce((a,b)=>a+b,0);
@@ -630,7 +781,7 @@ let grResuming=false;
 window.grResumeActiveGame=async()=>{if(G||room||grResuming)return;let saved;try{saved=JSON.parse(sessionStorage.getItem('gr-active-game')||'null')}catch{}if(!saved)return;grResuming=true;try{if(!saved.online&&saved.G){G=saved.G;P=saved.P;isHost=true;pendingBuy=saved.pendingBuy;sync();return}await grConnectExisting(saved)}catch(e){if(/ended|restarted|not created|credentials/.test(e.message))grForgetGame();alert('Could not rejoin: '+e.message)}finally{grResuming=false}};
 function saveSolo(){if(!G||room)return;try{localStorage.setItem(saveKey,JSON.stringify({G,P,ord,privateMelds,selectedForPlay,pendingBuy,remaining:Math.max(0,(G.buyUntil||0)-Date.now())}));alert('Game saved on this device.')}catch(e){alert('Save failed: '+e.message)}}
 function restoreSolo(){try{const v=JSON.parse(localStorage.getItem(saveKey));if(!v?.G||!v.P)return;G=v.G;P=v.P;G.pl.find(p=>!p.bot).k=tok;isHost=true;ord=v.ord||[];privateMelds=v.privateMelds||[];selectedForPlay=v.selectedForPlay||[];pendingBuy=v.pendingBuy||null;G.buyUntil=v.remaining?Date.now()+v.remaining:0;if(pendingBuy)pendingBuy.until=G.buyUntil;sync()}catch(e){alert('Could not restore game: '+e.message)}}
-function render(){const A=$('#hud');A.style.zIndex='';const menu=document.getElementById('gr-game-menu');if(menu)menu.hidden=!!G&&G.ph!=='lobby';
+function render(){const A=$('#hud');A.classList.toggle('gr-playing',G?.ph==='play');A.classList.toggle('gr-laid',G?.ph==='play'&&G.down?.[me]&&!pend);A.style.zIndex='';const menu=document.getElementById('gr-game-menu');if(menu)menu.hidden=!!G&&G.ph!=='lobby';
  if(!G){A.innerHTML=`<div class="box"><h1>🃏 Garbage Rummy</h1><small>270° room · table and cards anchored in place · bots and friends · voice chat</small><input id="nm" value="${name}" maxlength="12" placeholder="Your name"><button data-a="solo">Play vs bots</button>${localStorage.getItem(saveKey)?'<button data-a="resume-save" class="g">Resume saved game</button>':''}${R?`<button data-a="host" class="g">Host online room</button><div style="display:flex;gap:6px"><input id="cd" value="${new URLSearchParams(location.search).get('room')||''}" placeholder="Room code" size="8" style="flex:1"><button data-a="join" class="g">Join</button></div><small>To watch a friend, open Friends.</small>`:'<small>Online rooms are unavailable in this view.</small>'}</div>`;build3d();return}
  me=G.pl.findIndex(p=>p.k==tok);
  if(G.ph==='over')saveFinalStats();
@@ -657,29 +808,25 @@ function render(){const A=$('#hud');A.style.zIndex='';const menu=document.getEle
   // Enable only after the human draws and before they have laid down.
   const canStage=cur&&G.drawn&&!G.down[me];
   const canConfirm=canStage&&privateMelds.length>0;
-  b=`<button data-a="playselected" class="play-selected" ${canStage&&selectedForPlay.length?'':'disabled'}>Play${selectedForPlay.length?' ('+selectedForPlay.length+')':''}</button><button data-a="confirmdown" class="play-selected" ${canConfirm?'':'disabled'}>Lay Down</button>`;
+  if(!G.down[me])b=`<button data-a="playselected" class="play-selected" ${canStage&&selectedForPlay.length?'':'disabled'}>Play${selectedForPlay.length?' ('+selectedForPlay.length+')':''}</button><button data-a="confirmdown" class="play-selected" ${canConfirm?'':'disabled'}>Lay Down</button>`;
  }
  
- if(cur&&G.drawn)b+=`<button data-a="disc" class="g" ${sel==null?'disabled':''}>Discard selected card</button>`;
+ if(cur&&G.drawn)b+=`<button data-a="disc" class="g" ${sel==null?'disabled':''}>Discard</button>`;
  if(G.openingDrawPending&&cur&&!G.drawn)b+=`<button data-a="openingdraw" class="play-selected">DRAW TO START TURN</button>`;
+ b+=grMeldButton();
  const inBuyWindow=G.ph==='play'&&G.buyUntil&&Date.now()<G.buyUntil&&G.top!=null;
  const canClaim=inBuyWindow&&!G.open&&cur&&!G.drawn&&!wild(G.top);const canBuy=inBuyWindow&&(G.open||!cur)&&!G.drawn&&!G.down[me]&&me!==G.lastDiscarder&&!wild(G.top);
  const spotlight=inBuyWindow?`<div class="buy-spotlight" popover="manual"><img class="big-discard gr-art-discard" src="${grCardArt(G.top)}" alt="${RK[rk(G.top)]||rk(G.top)}${SU[su(G.top)]}"><div class="buy-info"><b>${G.open?'OPENING CARD':'DISCARDED CARD'}</b><span class="buy-clock" id="buy-clock">${Math.ceil((G.buyUntil-Date.now())/1000)}s</span>${canClaim?'<button data-a="claim">TAKE IT — YOUR PRIORITY</button>':canBuy?'<button data-a="buy">BUY CARD</button>':'<small>Wait for the next turn</small>'}<small>Buying adds this card + one from the deck</small></div></div>`:'';
  const privatePreview=privateMelds.length?`<div class="mp2" style="max-height:15vh"><small>Your private cards — only you can see these until Lay Down</small><div class="mg">${privateMelds.map((m,i)=>`<div class="mm"><small>Group ${i+1}</small><div>${m.ids.map(cc).join('')}</div><button data-a="undo-private-${i}" class="g" style="padding:3px 8px">Return to hand</button></div>`).join('')}</div></div>`:'';
- const mh=G.melds.length?'<div class="mp">'+G.melds.map((m,i)=>`<div class="mm" data-m="${i}"><small>${G.pl[m.o].name}</small><div>${m.ids.map(c=>`<img class="mc gr-art-mini" src="${grCardArt(c)}" alt="${RK[rk(c)]||rk(c)}${SU[su(c)]}">`).join('')}</div></div>`).join('')+'</div>':'';
  const need=q.q.map(([t,n])=>(t=='s'?'set':'run')+' of '+n).join(' + ')+(q.d?' (diff. suits)':'')+(G.hn===7?' — NO DISCARD':'');
  A.innerHTML=`<div class="bar"><span>Hand ${G.hn}/7</span><button type="button" class="gr-inline-menu" onclick="document.getElementById('gr-game-menu').click()">☰ Game</button><small style="font-weight:400">${need}</small><div class="gr-turn-banner ${cur?'mine':''}" ${G.ph!=='play'?'hidden':''}>${cur?'★ YOUR TURN ★':(G.pl[G.turn]?.name||'Player')+'’s turn'}${cur?(G.drawn?' · Play or discard':' · Draw a card'):''}</div></div>
  <div class="pl">${G.pl.map((p,s)=>`<div class="pc ${G.turn==s&&G.ph=='play'?'t':''}">${AV[p.name]?`<img class="av" src="${AV[p.name]}">`:''}${p.name}${s==me?' (you)':''} · ${G.hands[s].length}🂠 ${G.down[s]?'✓':''} · ${tot(s)}</div>`).join('')}</div>
- <div class="msg">${G.buyUntil&&Date.now()<G.buyUntil?'Buy window — '+Math.ceil((G.buyUntil-Date.now())/1000)+'s remaining':(G.msg||(G.ph=='play'?G.pl[G.turn].name+'’s turn':''))}</div>${b?'<div class="play-row">'+b+'</div>':''}${spotlight}${privatePreview}${mhx()}
+ <div class="msg">${G.buyUntil&&Date.now()<G.buyUntil?'Buy window — '+Math.ceil((G.buyUntil-Date.now())/1000)+'s remaining':(G.msg||(G.ph=='play'?G.pl[G.turn].name+'’s turn':''))}</div>${b?'<div class="play-row">'+b+'</div>':''}${spotlight}${privatePreview}
  ${G.ph!='play'?`<div class="box gr-round-scores" popover="manual"><h1>${G.ph=='over'?'Final scores':'Hand '+G.hn+' over'}</h1><table><tr><th>Player</th><th>Hand</th><th>Total</th></tr>${G.pl.map((p,s)=>`<tr><td>${p.name}</td><td>${G.sc[s][G.hn-1]}</td><td>${tot(s)}</td></tr>`).join('')}</table>${G.ph=='over'?`<b>Winner: ${G.pl.map((p,s)=>[tot(s),p.name]).sort((a,b)=>a[0]-b[0])[0][1]} 🏆</b><small id="gr-stats-status"></small><button data-a="retry-stats" class="g">Retry saving statistics</button><button data-a="return-living">Return to living room</button><button data-a="play-again" class="g">Play again</button>`:isHost?'<button data-a="next">Next hand</button>':'<small>Waiting for host…</small>'}</div>`:''}`;
  const scorePopup=A.querySelector(".gr-round-scores");if(scorePopup&&!document.body.classList.contains('gr-living-active')){if(typeof scorePopup.showPopover==="function"){try{scorePopup.showPopover()}catch(e){scorePopup.removeAttribute("popover");A.style.zIndex="2147483646"}}else{scorePopup.removeAttribute("popover");A.style.zIndex="2147483646"}}
  const buyPopup=A.querySelector(".buy-spotlight");if(buyPopup&&!document.body.classList.contains('gr-living-active')){if(typeof buyPopup.showPopover==="function"){try{buyPopup.showPopover()}catch(e){buyPopup.removeAttribute("popover");A.style.zIndex="2147483646"}}else{buyPopup.removeAttribute("popover");A.style.zIndex="2147483646"}}else if(!scorePopup) A.style.zIndex="";
  const st=document.getElementById('gr-stats-status');if(st)st.textContent=statsState.get(G.statsGameId)||'Statistics unavailable for this older game.';
  build3d()}
-let showM=false, focusM=null;
-function mhx(){if(!G.melds.length){showM=false;focusM=null;return'';}if(focusM!==null&&!G.melds[focusM])focusM=null;if(!showM)return'<button data-a="tm" class="g" style="align-self:flex-end;pointer-events:auto">View all melds ('+G.melds.length+')</button>';
- const grp={};G.melds.forEach((m,i)=>(grp[m.o]=grp[m.o]||[]).push(i));
- return'<div class="mp2 gr-meld-viewer"><button data-a="tm" class="g" style="padding:4px 10px;align-self:flex-end">Close meld viewer</button>'+Object.keys(grp).filter(o=>focusM===null||grp[o].includes(focusM)).map(o=>`<div><b>${G.pl[o].name}${+o==me?' (you)':''}</b><div class="mg">${grp[o].filter(i=>focusM===null||i===focusM).map(i=>{const m=G.melds[i],ok=sel!=null&&tryAdd(m,sel)?'ok':'',lbl=m.k=='s'?'Set'+(m.r?' of '+(RK[m.r]||m.r)+'s':''):'Run '+SU[m.s];return`<div class="mm ${ok}" data-m="${i}"><small>${lbl}</small><div>${m.ids.map(c=>`<img class="mc gr-art-mini" src="${grCardArt(c)}" alt="${RK[rk(c)]||rk(c)}${SU[su(c)]}">`).join('')}</div></div>`}).join('')}</div></div>`).join('')+'</div>'}
 function send(a){a.k=tok;if(isHost)act(me,a);else if(room)room.emit('act',a).catch(()=>{})}
 let grOpening=false;
 window.grInviteRoom=()=>room&&isHost&&G?.ph==='lobby'?{code,seat:tok}:null;
@@ -697,7 +844,14 @@ function grAttachRoom(host,avatar,saved=null){
 async function grConnectExisting(saved){code=saved.code;name=saved.G?.pl.find(p=>p.k===tok)?.name||localStorage.getItem('gr-social-name')||'Player';room=await R.join('rummy-'+code,saved.host,false,null,true);window.dispatchEvent(new CustomEvent('gr-room',{detail:{room,code,token:tok}}));grAttachRoom(saved.host,window.grOwnAvatar?.()||null,saved);render()}
 window.grPromoteSpectator=(bound,data)=>{bound.promote(data.code,data.presenceProof);room=bound;code=data.code;name=localStorage.getItem('gr-social-name')||'Friend';window.dispatchEvent(new CustomEvent('gr-room',{detail:{room,code,token:tok}}));grAttachRoom(false,window.grOwnAvatar?.()||null);window.grEnterGameRoom?.();render()};
 document.addEventListener('click',async e=>{
- const mm=e.target.closest('[data-m]');if(mm&&G){if(sel==null){G.msg='Select a card in your hand first, then tap a meld';render()}else addTo(+mm.dataset.m);return}
+ const mm=e.target.closest('[data-m]');if(mm&&G){
+  if(sel==null){
+   focusM=Number(mm.dataset.m);
+   if(showM&&mm.closest('.gr-meld-viewer'))G.msg='Select a card from your hand to play it on a meld.';
+   showM=true;render();
+  }else addTo(Number(mm.dataset.m));
+  return;
+ }
  const a=e.target.closest('[data-a]')?.dataset.a;if(!a)return;const nm=$('#nm');if(nm)name=nm.value.trim()||'Player';
  if(a==='return-living'||a==='play-again'){if(statsState.get(G?.statsGameId)==='Saving statistics…'){alert('Please wait for statistics to finish saving.');return}const online=!!room;resetGame();if(a==='play-again'&&!online){isHost=true;G={ph:'lobby',n:8,pl:[{k:tok,name}]};window.grEnterGameRoom?.();render()}}
  else if(a==='retry-stats'){if(statsState.get(G?.statsGameId)!=='Saving statistics…'){statsState.delete(G?.statsGameId);render()}}
@@ -924,7 +1078,7 @@ document.getElementById('leancontrol').oninput=e=>{lean=Number(e.target.value)};
  window.gr3dTick=()=>{};
 })();
 </script>
-<style>#faceTableBtn{position:fixed;bottom:19%;right:12px;z-index:1001;border:1px solid #e5bb72;border-radius:22px;background:#3b2018e8;color:#ffdf9b;padding:11px 16px;font:bold 14px system-ui;box-shadow:0 3px 15px #0008;display:none}</style><button id="faceTableBtn" type="button">↩ Face table</button><script>(function(){const b=document.getElementById('faceTableBtn');function tick(){if(typeof yawT==='number'&&typeof pitchT==='number'){const a=Math.abs(Math.atan2(Math.sin(yawT),Math.cos(yawT)));b.style.display=a>.15||Math.abs(pitchT+.47)>.12?'block':'none'}requestAnimationFrame(tick)}b.onclick=()=>{yawT=0;pitchT=-.47;lean=.20};tick()})();</script><script src="/voice.js?v=comm3"></script><script>if("serviceWorker" in navigator)navigator.serviceWorker.register("/sw.js").catch(()=>{});</script><script src="/social.js?v=friendswatch2"></script><script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script><script src="/account.js?v=stats1"></script><script src="/house.js?v=comm3"></script><button id="gr-game-menu" hidden style="position:fixed;right:8px;top:8px;z-index:1030;padding:6px 10px;background:#e4b45d;color:#24170f;border-radius:8px">☰ Game</button>
+<style>#faceTableBtn{position:fixed;bottom:19%;right:12px;z-index:1001;border:1px solid #e5bb72;border-radius:22px;background:#3b2018e8;color:#ffdf9b;padding:11px 16px;font:bold 14px system-ui;box-shadow:0 3px 15px #0008;display:none}</style><button id="faceTableBtn" type="button">↩ Face table</button><script>(function(){const b=document.getElementById('faceTableBtn');function tick(){if(typeof yawT==='number'&&typeof pitchT==='number'){const a=Math.abs(Math.atan2(Math.sin(yawT),Math.cos(yawT)));b.style.display=a>.15||Math.abs(pitchT+.47)>.12?'block':'none'}requestAnimationFrame(tick)}b.onclick=()=>{yawT=0;pitchT=-.47;lean=.20};tick()})();</script><script src="/voice.js?v=comm3"></script><script>if("serviceWorker" in navigator)navigator.serviceWorker.register("/sw.js").catch(()=>{});</script><script src="/social.js?v=friendswatch2"></script><script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script><script src="/house.js?v=comm3"></script><button id="gr-game-menu" hidden style="position:fixed;right:8px;top:8px;z-index:1030;padding:6px 10px;background:#e4b45d;color:#24170f;border-radius:8px">☰ Game</button>
 <script>
 (()=>{const b=document.getElementById('gr-game-menu');b.onclick=()=>{document.getElementById('gr-menu-popup')?.remove();const p=document.createElement('div');p.id='gr-menu-popup';p.style.cssText='position:fixed;top:45px;right:8px;z-index:1400;max-height:80dvh;overflow:auto;background:#24170f;color:white;padding:12px;border-radius:12px';const add=(t,f)=>{const x=document.createElement('button');x.textContent=t;x.style.cssText='display:block;margin:6px;padding:10px';x.onclick=()=>{p.remove();f()};p.append(x)};add('Resume game',()=>{});add('Friends',()=>window.grOpenFriends?.());if(room){add('Voice settings',()=>window.grOpenVoice?.());add('Chat',()=>document.getElementById('gr-chat-toggle')?.click());add('Spectator communications',()=>window.grOpenComms?.());}add('Living room (keep game)',()=>window.grShowLivingRoom?.());if(isHost&&room)add(allowSpectators?'Disable spectators':'Allow spectators',()=>grSetSpectators(!allowSpectators));if(!room&&G?.hn)add('Save game',saveSolo);if(isHost&&G?.hn)add('Restart game',()=>{if(confirm('Restart from hand 1?')){pend=null;sel=null;ord=[];startGame()}});if(G)add('End / leave game permanently',()=>{if(confirm('Quit this game? Unsaved progress may be lost.'))resetGame()});document.body.append(p)};})();
 </script>
