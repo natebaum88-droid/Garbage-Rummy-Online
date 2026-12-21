@@ -1,0 +1,33 @@
+GARBAGE RUMMY — Readable melds and discards
+
+This full mobile-game package is based on the latest Los Angeles deck.
+The card pictures and existing gameplay rules are unchanged.
+
+What's new
+* Other players' public melds keep their existing table positions and
+  camera-facing trays. Their cards now have the larger cream-backed,
+  red/black rank and suit identifier in the upper-left corner, with a
+  badge sized to remain exposed when cards overlap.
+* The face-up discard on the table and the four-second opening/discard
+  popup have enlarged upper-left rank and suit identifiers.
+* The scrollable Melds viewer shows the same easy-read identifiers.
+* Your existing meld tray and hand remain unchanged.
+
+To update the existing online game from the LA Mobile version:
+1. Finish current games before redeploying; a Render restart closes rooms.
+2. Back up the current repository. Replace only the root index.html with
+   the index.html from this ZIP. Commit the change on GitHub.
+3. Wait for Render to finish deploying the commit, or manually deploy
+   it if automatic deployments are disabled. Refresh the game.
+4. Start a bot game. Check opponent melds, the discard during and after
+   the buy window, and the Melds viewer. Confirm tapping melds and the
+   discard still works.
+
+No new database migration or dependency is required.
+If starting a fresh installation, extract all the files together and
+follow SETUP.txt and RECOVERY-AND-MELDS.txt.
+
+Validation: JavaScript syntax checks passed, all 52 readable public-face
+materials and duplicate-deck IDs were checked, and eight representative
+textures were rendered and inspected. The live deployment and real
+phone layout have not been verified.

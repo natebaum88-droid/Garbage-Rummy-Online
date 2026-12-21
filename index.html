@@ -43,6 +43,14 @@ table{width:100%;border-collapse:collapse}td,th{padding:3px;text-align:center}h1
 .gr-index{position:absolute;top:0;left:0;display:flex;align-items:center;flex-direction:column;width:var(--gr-pip);border-radius:3px 0 4px 0;color:#130e0b;background:#fff5d9;font:700 min(15px,var(--gr-pip))/1 Georgia,serif;padding:1px 0 2px;font-variant-numeric:lining-nums;box-shadow:1px 1px 1px #63280055}
 .gr-index b{font:bold calc(var(--gr-pip) * .91)/1 Georgia,serif;letter-spacing:-.4px}
 .gr-index.gr-red{color:#b90f18}
+ /* Match the table's readable rank/suit badges in the meld viewer and discard spotlight. */
+ .gr-row-cards .gr-mface{--gr-mw:clamp(39px,7.5vh,53px);--gr-mh:calc(var(--gr-mw) * 1.4);--gr-pip:calc(var(--gr-mw) * .44);width:var(--gr-mw)}
+ .gr-row-cards .gr-index{font-size:calc(var(--gr-pip) * .80)}
+ .buy-spotlight .gr-discard-face{position:relative;display:block;padding:0;border:0;background:none;overflow:hidden;--gr-pip:38px}
+ .gr-discard-face img{display:block;width:100%;height:100%;object-fit:fill;border-radius:9px;pointer-events:none}
+ .buy-spotlight .gr-discard-face .gr-index{font-size:calc(var(--gr-pip) * .80);padding:2px 0 3px;box-shadow:1px 1px 2px #63280055}
+ @media(max-width:380px){.buy-spotlight .gr-discard-face{--gr-pip:32px}}
+ @media(orientation:landscape) and (max-height:650px){.buy-spotlight .gr-discard-face{--gr-pip:min(38px,9.2vh)}}
 .gr-meld-viewer{position:fixed;right:calc(8px + env(safe-area-inset-right,0px));top:calc(8px + env(safe-area-inset-top,0px));z-index:84;width:min(342px,calc(100vw - 16px));max-height:calc(var(--gr-limit,52vh) - 8px - env(safe-area-inset-top,0px));background:#25180ffb;color:#fff3da;border:1px solid #d5a868;border-radius:15px;display:flex;flex-direction:column;pointer-events:auto;box-shadow:0 8px 30px #1c0b0180;overflow:hidden;font:14px/1.25 system-ui;isolation:isolate}
 .gr-meld-head{padding:6px 8px 6px 13px;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid #9f7c55;background:#392618;flex:none;font-size:16px}
 .gr-meld-head button{font-size:13px;background:#f0c275;color:#241307;padding:9px 12px;border-radius:9px;min-width:66px}
@@ -385,7 +393,36 @@ function fig2(g,s,p){const C=CHR[p.name]||{},sk0=C.sk??SK[(s*3+1)%5],skm=()=>new
  HEADS[s]=head;ANIM[s]={hg,eyes,torso:tg,th:g.rotation.y,x:g.position.x,z:g.position.z,yaw:0,nb:2+Math.random()*3,bl:0};SEATG[s]=g;const t=tag(p.name);t.position.y=1.5;g.add(t)}
 function grArtTexture(url){const t=new THREE.TextureLoader().load(url);t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=8;return t}
 function face(i){if(fm[i])return fm[i];const m=new THREE.MeshBasicMaterial({map:grArtTexture(GR_CARD_ART[i]),toneMapped:false});return fm[i]=m}
-const card=n=>{const m=new THREE.Mesh(CG,[ed,ed,face(n%52),bk,ed,ed]);m.castShadow=true;return m};
+// Readable public faces use a separate, shared material per rank/suit.
+// Keep the original art and the hand/back materials untouched. The upper-left
+// badge occupies less than the exposed 62% of each overlapping meld card.
+const grPublicFaces=new Map();
+function grPublicFace(id){
+ const i=((id%52)+52)%52;
+ if(grPublicFaces.has(i))return grPublicFaces.get(i);
+ const canvas=document.createElement('canvas');canvas.width=320;canvas.height=448;
+ const ctx=canvas.getContext('2d'),texture=new THREE.CanvasTexture(canvas);
+ texture.anisotropy=8;texture.colorSpace=THREE.SRGBColorSpace;
+ const material=new THREE.MeshBasicMaterial({map:texture,toneMapped:false});
+ grPublicFaces.set(i,material);
+ const rank=RK[rk(i)]||rk(i),s=su(i),img=new Image();
+ const paint=()=>{
+  ctx.fillStyle='#fff5d9';ctx.fillRect(0,0,320,448);
+  if(img.complete&&img.naturalWidth)ctx.drawImage(img,0,0,320,448);
+  // Same cream, red/black serif index as the local player's melds.
+  const w=142,h=184;
+  ctx.fillStyle='#fff5d9';ctx.beginPath();ctx.moveTo(0,0);ctx.lineTo(w,0);ctx.lineTo(w,h-16);
+  ctx.quadraticCurveTo(w,h,w-16,h);ctx.lineTo(0,h);ctx.closePath();ctx.fill();
+  ctx.strokeStyle='#c7a66d';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(w,0);ctx.lineTo(w,h-16);ctx.quadraticCurveTo(w,h,w-16,h);ctx.lineTo(0,h);ctx.stroke();
+  ctx.fillStyle=s===1||s===2?'#b90f18':'#130e0b';ctx.textAlign='center';ctx.textBaseline='middle';
+  ctx.font='bold 106px Georgia, serif';ctx.fillText(String(rank),w/2,56,w-8);
+  ctx.font='bold 98px Georgia, serif';ctx.fillText(SU[s],w/2,140,w-10);
+  texture.needsUpdate=true;
+ };
+ img.onload=paint;img.src=grCardArt(i);paint();
+ return material;
+}
+const card=(n,readable=false)=>{const m=new THREE.Mesh(CG,[ed,ed,readable?grPublicFace(n):face(n%52),bk,ed,ed]);m.castShadow=true;return m};
 function tag(t){const c=document.createElement('canvas');c.width=320;c.height=72;const g=c.getContext('2d'),tx=new THREE.CanvasTexture(c),im=avImg(t),dr=()=>{g.clearRect(0,0,320,72);g.fillStyle='#000b';g.fillRect(0,0,320,72);g.fillStyle='#fff';g.font='bold 30px sans-serif';g.textAlign='center';const ok=im&&im.complete&&im.naturalWidth;if(ok)g.drawImage(im,6,6,60,60);g.fillText(t,ok?190:160,46);tx.needsUpdate=true};dr();if(im&&!im.complete)im.addEventListener('load',dr);const s=new THREE.Sprite(new THREE.SpriteMaterial({map:tx}));s.scale.set(.64,.144,1);return s}
 const seatG=new THREE.Group(),dyn=new THREE.Group(),handG=new THREE.Group(),actionG=new THREE.Group();sc.add(seatG,dyn,actionG);cam.add(handG);
 
@@ -490,9 +527,15 @@ const grText=value=>String(value).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;'
 const grRank=r=>RK[r]||r;
 const grMeldName=m=>m.k==='s'?(m.r?'Set of '+grRank(m.r)+'s':'Wild set'):'Run '+grRank(m.a)+'–'+grRank(m.a+m.ids.length-1)+' '+SU[m.s];
 const grFits=m=>G.ph==='play'&&G.turn===me&&G.drawn&&G.down[me]&&sel!=null&&!!tryAdd(m,sel);
-function grMeldFace(id){
+function grCardIndex(id){
  const rank=grRank(rk(id)),s=su(id);
- return '<span class="gr-mface"><img draggable="false" alt="'+rank+SU[s]+'" data-face="'+id+'"><span aria-hidden="true" class="gr-index '+(s===1||s===2?'gr-red':'')+'"><b>'+rank+'</b>'+SU[s]+'</span></span>';
+ return '<span aria-hidden="true" class="gr-index '+(s===1||s===2?'gr-red':'')+'"><b>'+rank+'</b>'+SU[s]+'</span>';
+}
+function grMeldFace(id){
+ return '<span class="gr-mface"><img draggable="false" alt="'+grRank(rk(id))+SU[su(id)]+'" data-face="'+id+'">'+grCardIndex(id)+'</span>';
+}
+function grDiscardFace(id){
+ return '<span class="big-discard gr-discard-face"><img draggable="false" alt="'+grRank(rk(id))+SU[su(id)]+'" src="'+grCardArt(id)+'">'+grCardIndex(id)+'</span>';
 }
 function grMeldButton(){
  if(!G.melds.length||G.ph!=='play')return '';
@@ -527,7 +570,7 @@ function grRefreshMelds(live){
   return '<section>'+entries.filter(e=>e.m.o===o).map(({m,i,ok})=>
    '<div class="gr-meld-row'+(ok?' fits':'')+(i===focusM?' focused':'')+'" role="button" tabindex="0" data-m="'+i+'">'+
    '<div class="gr-meld-info"><strong>'+player+'</strong><span>'+grMeldName(m)+'</span>'+(ok?'<em>Fits</em>':'')+'</div>'+
-   '<div class="gr-row-cards">'+m.ids.map(id=>'<img draggable="false" class="gr-art-mini" data-face="'+id+'" alt="'+grRank(rk(id))+SU[su(id)]+'">').join('')+'</div></div>'
+   '<div class="gr-row-cards">'+m.ids.map(grMeldFace).join('')+'</div></div>'
   ).join('')+'</section>';
  }).join('');
  for(const img of grMeldScroll.querySelectorAll('img[data-face]'))img.src=grCardArt(+img.dataset.face);
@@ -610,7 +653,7 @@ function build3d(){const live=G&&G.hands&&G.ph!='lobby'&&me>=0;
  discardPad.position.set(.22,.754,-.18);discardPad.userData.pile='d';grPileGroup.add(discardPad);discardPad.visible=true;
  const padBorder=new THREE.Mesh(new THREE.BoxGeometry(.25,.004,.31),mat(0xe0b46b));
  padBorder.position.set(.22,.749,-.18);grPileGroup.add(padBorder);padBorder.visible=true;
- discardCards.forEach((id,i)=>{const c=card(id);c.scale.set(1.9,1,1.9);c.position.set(.22,.774+i*.003,-.18);c.rotation.y=0;c.userData.pile='d';grPileGroup.add(c);c.visible=true});
+ discardCards.forEach((id,i)=>{const c=card(id,true);c.scale.set(1.9,1,1.9);c.position.set(.22,.774+i*.003,-.18);c.rotation.y=0;c.userData.pile='d';grPileGroup.add(c);c.visible=true});
  // When no card is present, show an empty discard slot instead of silently hiding it.
  if(!discardCards.length){const empty=labelPlane('DISCARD\nEMPTY',.39,.42);empty.position.set(.22,.779,-.18);empty.userData.pile='d';grPileGroup.add(empty);empty.visible=true}
  const drawHit=new THREE.Mesh(new THREE.BoxGeometry(.22,.016,.28),new THREE.MeshBasicMaterial({visible:false}));drawHit.position.set(-.22,.79,-.18);drawHit.userData.pile='p';grPileGroup.add(drawHit);
@@ -637,7 +680,7 @@ function build3d(){const live=G&&G.hands&&G.ph!='lobby'&&me>=0;
    for(const [w,d,y,color] of [[tw,td,0,ok?0xffd34e:0xc79a4e],[tw-.012,td-.012,.005,0x302015]]){
     const tray=new THREE.Mesh(new THREE.BoxGeometry(w,.004,d),mat(color));tray.position.y=y;if(i!==null)tray.userData.m=i;anchor.add(tray);
    }
-   m.ids.forEach((id,k)=>{const c=card(id);c.scale.set(scale,1,scale);c.position.set((k-(count-1)/2)*spacing,.012+k*.001,0);if(i!==null)c.userData.m=i;anchor.add(c)});
+   m.ids.forEach((id,k)=>{const c=card(id,true);c.scale.set(scale,1,scale);c.position.set((k-(count-1)/2)*spacing,.012+k*.001,0);if(i!==null)c.userData.m=i;anchor.add(c)});
   });
 
  });
@@ -816,7 +859,7 @@ function render(){const A=$('#hud');A.classList.toggle('gr-playing',G?.ph==='pla
  b+=grMeldButton();
  const inBuyWindow=G.ph==='play'&&G.buyUntil&&Date.now()<G.buyUntil&&G.top!=null;
  const canClaim=inBuyWindow&&!G.open&&cur&&!G.drawn&&!wild(G.top);const canBuy=inBuyWindow&&(G.open||!cur)&&!G.drawn&&!G.down[me]&&me!==G.lastDiscarder&&!wild(G.top);
- const spotlight=inBuyWindow?`<div class="buy-spotlight" popover="manual"><img class="big-discard gr-art-discard" src="${grCardArt(G.top)}" alt="${RK[rk(G.top)]||rk(G.top)}${SU[su(G.top)]}"><div class="buy-info"><b>${G.open?'OPENING CARD':'DISCARDED CARD'}</b><span class="buy-clock" id="buy-clock">${Math.ceil((G.buyUntil-Date.now())/1000)}s</span>${canClaim?'<button data-a="claim">TAKE IT — YOUR PRIORITY</button>':canBuy?'<button data-a="buy">BUY CARD</button>':'<small>Wait for the next turn</small>'}<small>Buying adds this card + one from the deck</small></div></div>`:'';
+ const spotlight=inBuyWindow?`<div class="buy-spotlight" popover="manual">${grDiscardFace(G.top)}<div class="buy-info"><b>${G.open?'OPENING CARD':'DISCARDED CARD'}</b><span class="buy-clock" id="buy-clock">${Math.ceil((G.buyUntil-Date.now())/1000)}s</span>${canClaim?'<button data-a="claim">TAKE IT — YOUR PRIORITY</button>':canBuy?'<button data-a="buy">BUY CARD</button>':'<small>Wait for the next turn</small>'}<small>Buying adds this card + one from the deck</small></div></div>`:'';
  const privatePreview=privateMelds.length?`<div class="mp2" style="max-height:15vh"><small>Your private cards — only you can see these until Lay Down</small><div class="mg">${privateMelds.map((m,i)=>`<div class="mm"><small>Group ${i+1}</small><div>${m.ids.map(cc).join('')}</div><button data-a="undo-private-${i}" class="g" style="padding:3px 8px">Return to hand</button></div>`).join('')}</div></div>`:'';
  const need=q.q.map(([t,n])=>(t=='s'?'set':'run')+' of '+n).join(' + ')+(q.d?' (diff. suits)':'')+(G.hn===7?' — NO DISCARD':'');
  A.innerHTML=`<div class="bar"><span>Hand ${G.hn}/7</span><button type="button" class="gr-inline-menu" onclick="document.getElementById('gr-game-menu').click()">☰ Game</button><small style="font-weight:400">${need}</small><div class="gr-turn-banner ${cur?'mine':''}" ${G.ph!=='play'?'hidden':''}>${cur?'★ YOUR TURN ★':(G.pl[G.turn]?.name||'Player')+'’s turn'}${cur?(G.drawn?' · Play or discard':' · Draw a card'):''}</div></div>
