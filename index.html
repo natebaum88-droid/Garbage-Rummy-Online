@@ -160,6 +160,18 @@ const pts=n=>{const r=rk(n);return r==2?20:r==14?15:r>=10?10:5};
 const H=[0,{n:7,q:[['s',3],['s',3]]},{n:8,q:[['r',4],['s',3]]},{n:9,q:[['r',4],['r',4]],d:1},{n:10,q:[['s',4],['s',5]]},{n:11,q:[['r',7],['s',3]]},{n:12,q:[['r',4],['r',4],['s',3]],d:1},{n:12,q:[['r',6],['s',3],['s',3]]}];
 let grRecovery=null;try{grRecovery=JSON.parse(localStorage.getItem('gr-active-recovery')||'null');if(grRecovery&&Date.now()-grRecovery.at>86400000)grRecovery=null}catch{}const tok=sessionStorage.getItem('gr-seat')||grRecovery?.seat||crypto.randomUUID().replaceAll('-','').slice(0,16);sessionStorage.setItem('gr-seat',tok);const grSeatSecret=sessionStorage.getItem('gr-seat-secret')||(grRecovery?.seat===tok?grRecovery.secret:null)||Array.from(crypto.getRandomValues(new Uint8Array(32)),x=>x.toString(16).padStart(2,'0')).join('');sessionStorage.setItem('gr-seat-secret',grSeatSecret);if(!sessionStorage.getItem('gr-active-game')&&grRecovery?.seat===tok)sessionStorage.setItem('gr-active-game',JSON.stringify(grRecovery.game));
 let G=null,P={pile:[],disc:[]},room=null,R=null,isHost=false,me=-1,sel=null,name='Player',code='',joinT=null,pend=null,ord=[],lm=false,grp=[],gps=[];
+// A deliberately cancelled room cannot be reopened by a stale invitation
+// response, even after the installed app is closed and opened again.
+const grClosedRoomsKey='gr-closed-rooms-v1';
+const grClosedRooms=new Set();
+try{for(const key of JSON.parse(localStorage.getItem(grClosedRoomsKey)||'[]').slice(-128))if(typeof key==='string')grClosedRooms.add(key)}catch{}
+const grRoomKey=v=>String(v||'').trim().toLowerCase().replace(/^rummy-/,'');
+function grPersistClosedRooms(){try{localStorage.setItem(grClosedRoomsKey,JSON.stringify([...grClosedRooms].slice(-128)))}catch{}}
+function grRoomWasClosed(v){const k=grRoomKey(v);return !!k&&grClosedRooms.has(k)}
+function grMarkRoomClosed(v){const k=grRoomKey(v);if(!k)return;grClosedRooms.delete(k);grClosedRooms.add(k);while(grClosedRooms.size>128)grClosedRooms.delete(grClosedRooms.values().next().value);grPersistClosedRooms()}
+function grAllowExplicitRoom(v){if(grClosedRooms.delete(grRoomKey(v)))grPersistClosedRooms()}
+window.grRoomWasClosed=grRoomWasClosed;
+let grRoomEpoch=0;
 const $=s=>document.querySelector(s);
 function shuf(a){for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a}
 // ---- meld logic ----
@@ -890,13 +902,42 @@ function saveFinalStats(){
  Promise.resolve().then(()=>{if(!window.grRecordResult)throw Error('Account service not loaded');return window.grRecordResult(id,score,won,mode)}).then(saved=>statsState.set(id,saved?'Statistics saved.':'Sign in to record statistics.')).catch(e=>statsState.set(id,'Save failed: '+(e.message||e))).finally(()=>{if(G?.statsGameId===id&&G.ph==='over')render()});
 }
 const saveKey='gr-saved-solo-v1';
-window.grGameStatus=()=>G||window.grIsSpectating?.()?'game':'online';
+window.grGameStatus=()=>G||room||grOpening||grResuming||window.grIsSpectating?.()?'game':'online';
 window.grPlayerConnectionProof=()=>room?.presenceProof||null;
 function grForgetGame(){sessionStorage.removeItem("gr-active-game");try{if(JSON.parse(localStorage.getItem("gr-active-recovery")||"null")?.seat===tok)localStorage.removeItem("gr-active-recovery")}catch{}}
-function resetGame(){grForgetGame();if(isHost&&room)room.emit("end-room",{}).catch(()=>{});showM=false;focusM=null;if(joinT)clearInterval(joinT);joinT=null;if(isHost&&room)room.emit('spectator-mode',{enabled:false}).catch(()=>{});window.dispatchEvent(new Event('gr-room-left'));room?.close();room=null;grResetConnection();allowSpectators=false;G=null;P={pile:[],disc:[]};isHost=false;pendingBuy=null;pend=null;sel=null;ord=[];privateMelds=[];selectedForPlay=[];render();window.grShowLivingRoom?.()}
-function grCheckpoint(){try{if(!G||G.ph==='over')return grForgetGame();let game;if(room&&G.pl.some(p=>p.k===tok))game={code,online:true,host:isHost};else if(isHost&&!room)game={code,online:false,host:true,G,P,pendingBuy,allowSpectators};if(game){sessionStorage.setItem('gr-active-game',JSON.stringify(game));localStorage.setItem('gr-active-recovery',JSON.stringify({seat:tok,secret:grSeatSecret,game,at:Date.now()}))}}catch(e){console.warn('Game checkpoint',e)}}
+function resetGame({remote=false}={}){
+ const oldRoom=room,oldHost=isHost,oldCode=(oldRoom||grOpening||grResuming)?code:'';
+ // Invalidate pending room-open/rejoin promises before making the living room visible.
+ grRoomEpoch++;grOpening=false;grResuming=false;
+ if(oldCode)grMarkRoomClosed(oldCode);
+ grForgetGame();
+ showM=false;focusM=null;if(joinT)clearInterval(joinT);joinT=null;
+ // Detach first: any late state or room-ended message from this socket is ignored.
+ room=null;code='';allowSpectators=false;G=null;P={pile:[],disc:[]};isHost=false;pendingBuy=null;pend=null;sel=null;ord=[];privateMelds=[];selectedForPlay=[];
+ grResetConnection();
+ if(oldRoom&&oldHost&&!remote)oldRoom.emit('end-room',{}).catch(()=>{});
+ oldRoom?.close();
+ window.dispatchEvent(new Event('gr-room-left'));
+ if(oldCode)try{window.grCancelRoomLaunch?.(oldCode)}catch(e){console.warn('Room cleanup:',e)}
+ render();window.grShowLivingRoom?.();
+}
+function grCheckpoint(){try{if(!G||G.ph==='over'||room&&grRoomWasClosed(code))return grForgetGame();let game;if(room&&G.pl.some(p=>p.k===tok))game={code,online:true,host:isHost};else if(isHost&&!room)game={code,online:false,host:true,G,P,pendingBuy,allowSpectators};if(game){sessionStorage.setItem('gr-active-game',JSON.stringify(game));localStorage.setItem('gr-active-recovery',JSON.stringify({seat:tok,secret:grSeatSecret,game,at:Date.now()}))}}catch(e){console.warn('Game checkpoint',e)}}
 let grResuming=false;
-window.grResumeActiveGame=async()=>{if(G||room||grResuming)return;let saved;try{saved=JSON.parse(sessionStorage.getItem('gr-active-game')||'null')}catch{}if(!saved)return;grResuming=true;try{if(!saved.online&&saved.G){G=saved.G;P=saved.P;isHost=true;pendingBuy=saved.pendingBuy;sync();return}await grConnectExisting(saved)}catch(e){if(/ended|restarted|not created|credentials/.test(e.message))grForgetGame();alert('Could not rejoin: '+e.message)}finally{grResuming=false}};
+window.grResumeActiveGame=async()=>{
+ if(G||room||grResuming||grOpening)return;
+ let saved;try{saved=JSON.parse(sessionStorage.getItem('gr-active-game')||'null')}catch{}
+ if(!saved)return;
+ if(saved.online&&grRoomWasClosed(saved.code)){grForgetGame();return}
+ const epoch=grRoomEpoch;grResuming=true;
+ try{
+  if(!saved.online&&saved.G){G=saved.G;P=saved.P;isHost=true;pendingBuy=saved.pendingBuy;sync();return}
+  await grConnectExisting(saved,epoch);
+ }catch(e){
+  if(epoch!==grRoomEpoch)return;
+  if(/ended|restarted|not created|credentials|already started/i.test(e.message)){grMarkRoomClosed(saved.code);grForgetGame();window.grCancelRoomLaunch?.(saved.code)}
+  alert('Could not rejoin: '+e.message);
+ }finally{if(epoch===grRoomEpoch)grResuming=false}
+};
 function saveSolo(){if(!G||room)return;try{localStorage.setItem(saveKey,JSON.stringify({G,P,ord,privateMelds,selectedForPlay,pendingBuy,remaining:Math.max(0,(G.buyUntil||0)-Date.now())}));alert('Game saved on this device.')}catch(e){alert('Save failed: '+e.message)}}
 function restoreSolo(){try{const v=JSON.parse(localStorage.getItem(saveKey));if(!v?.G||!v.P)return;G=v.G;P=v.P;G.pl.find(p=>!p.bot).k=tok;isHost=true;ord=v.ord||[];privateMelds=v.privateMelds||[];selectedForPlay=v.selectedForPlay||[];pendingBuy=v.pendingBuy||null;G.buyUntil=v.remaining?Date.now()+v.remaining:0;if(pendingBuy)pendingBuy.until=G.buyUntil;sync()}catch(e){alert('Could not restore game: '+e.message)}}
 function render(){const A=$('#hud');A.classList.toggle('gr-playing',G?.ph==='play');A.classList.toggle('gr-laid',G?.ph==='play'&&G.down?.[me]&&!pend);A.style.zIndex='';const menu=document.getElementById('gr-game-menu');if(menu)menu.hidden=!!G&&G.ph!=='lobby';
@@ -904,7 +945,7 @@ function render(){const A=$('#hud');A.classList.toggle('gr-playing',G?.ph==='pla
  me=G.pl.findIndex(p=>p.k==tok);
  if(G.ph==='over')saveFinalStats();
  if(G.down?.[me]||G.ph!=='play'){privateMelds=[];selectedForPlay=[];}
- if(G.ph=='lobby'){A.innerHTML=`<div class="box"><h1>${room?'Room '+code.toUpperCase():'Choose Opponents'}</h1><small>${room?'Share this website link with ?room=YOURCODE; friends tap Join.':'Choose how many computer opponents you want before starting.'}</small>${G.pl.map(p=>`<div>👤 ${p.name}</div>`).join('')}${isHost&&(!room||grReceived)?`<div>${room?'Total players':'Computer opponents'}: <button class="g" data-a="n-">−</button> <strong>${room?G.n:G.n-1}</strong> <button class="g" data-a="n+">+</button> <small>${room?'(empty seats become bots)':'('+G.n+' players including you)'}</small></div>${room?`<button data-a="spectator-mode" class="g">Spectators: ${allowSpectators?'Allowed':'Off'} (tap to change)</button>`:''}<button data-a="start">Start game</button>`:'<small>Waiting for the host…</small>'}</div>`;build3d();return}
+ if(G.ph=='lobby'){A.innerHTML=`<div class="box"><h1>${room?'Room '+code.toUpperCase():'Choose Opponents'}</h1><small>${room?'Share this website link with ?room=YOURCODE; friends tap Join.':'Choose how many computer opponents you want before starting.'}</small>${G.pl.map(p=>`<div>👤 ${p.name}</div>`).join('')}${isHost&&(!room||grReceived)?`<div>${room?'Total players':'Computer opponents'}: <button class="g" data-a="n-">−</button> <strong>${room?G.n:G.n-1}</strong> <button class="g" data-a="n+">+</button> <small>${room?'(empty seats become bots)':'('+G.n+' players including you)'}</small></div>${room?`<button data-a="spectator-mode" class="g">Spectators: ${allowSpectators?'Allowed':'Off'} (tap to change)</button>`:''}<button data-a="start">Start game</button>` :'<small>Waiting for the host…</small>'}<button data-a="cancel-room" class="g">${room?(isHost?'Cancel room':'Leave room'):'Cancel'}</button></div>`;build3d();return}
  const q=H[G.hn],cur=G.turn==me;if(!(G.hands[me]||[]).includes(sel))sel=null;{const hh=G.hands[me]||[];grp=grp.filter(x=>hh.includes(x));gps=gps.map(g=>g.filter(x=>hh.includes(x))).filter(g=>g.length);if(G.down[me]||G.ph!='play')lm=false;if(!lm){grp=[];gps=[]}}
  if(G.ph==='ready'){
   const readyCount=G.ready.filter(Boolean).length;
@@ -1025,15 +1066,31 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden&&room)grRe
 cv.addEventListener('webglcontextrestored',()=>{if(room)grRequestSync(true)});
 let grOpening=false;
 window.grInviteRoom=()=>room&&isHost&&G?.ph==='lobby'?{code,seat:tok}:null;
-window.grOpenOnlineRoom=async(host,requestedCode)=>{if(grOpening||G||room||window.grIsSpectating?.())throw Error('Leave your current game first.');grOpening=true;const a=host?'host':'join';try{try{const profile=await window.grGetIdentity?.();if(profile?.name)name=String(profile.name).replace(/[<>&"']/g,'').slice(0,24)}catch(e){throw Error('Could not load account: '+e.message)}const avatar=window.grOwnAvatar?.()||null;code=a=='host'?(requestedCode||crypto.randomUUID().slice(0,8)):String(requestedCode||'').trim().toLowerCase();if(!code)throw Error('Enter a room code');
-  try{room=await R.join('rummy-'+code,a=='host');window.dispatchEvent(new CustomEvent('gr-room',{detail:{room,code,token:tok}}))}catch(x){throw Error('Could not open the room: '+x.message)}
-   grAttachRoom(a==='host',avatar);render();window.grEnterGameRoom?.();return code}finally{grOpening=false}};
+window.grOpenOnlineRoom=async(host,requestedCode,automatic=false)=>{
+ if(grOpening||grResuming||G||room||window.grIsSpectating?.())throw Error('Leave your current game first.');
+ const wanted=grRoomKey(host?(requestedCode||crypto.randomUUID().slice(0,8)):requestedCode);
+ if(!wanted)throw Error('Enter a room code');
+ if(automatic&&grRoomWasClosed(wanted))throw Error('That game room was canceled.');
+ if(!automatic)grAllowExplicitRoom(wanted);
+ const epoch=grRoomEpoch;grOpening=true;code=wanted;
+ try{
+  try{const profile=await window.grGetIdentity?.();if(epoch!==grRoomEpoch)throw Error('Room canceled.');if(profile?.name)name=String(profile.name).replace(/[<>&"']/g,'').slice(0,24)}catch(e){throw Error('Could not load account: '+e.message)}
+  if(epoch!==grRoomEpoch||automatic&&grRoomWasClosed(wanted))throw Error('Room canceled.');
+  const avatar=window.grOwnAvatar?.()||null;
+  let bound;try{bound=await R.join('rummy-'+wanted,host)}catch(e){throw Error('Could not open the room: '+e.message)}
+  if(epoch!==grRoomEpoch||automatic&&grRoomWasClosed(wanted)){
+   if(host)bound.emit('end-room',{}).catch(()=>{});bound.close();throw Error('Room canceled.');
+  }
+  room=bound;code=wanted;window.dispatchEvent(new CustomEvent('gr-room',{detail:{room,code,token:tok}}));
+  grAttachRoom(host,avatar);render();window.grEnterGameRoom?.();return wanted;
+ }finally{if(epoch===grRoomEpoch)grOpening=false}
+};
 function grAttachRoom(host,avatar,saved=null){
  isHost=host;const bound=room;grResetConnection();grSyncing=true;grLastState=Date.now();P={pile:[],disc:[]};pendingBuy=null;
  G={ph:'lobby',n:0,pl:[{k:'x',name:'Connecting…'}]};
  const hi=()=>{if(room===bound)bound.emit('act',{t:'hello',k:tok,name,avatar}).catch(()=>{})};
- bound.on('room-ended',m=>{if(room===bound){alert(m.data?.reason||'The game ended.');resetGame()}});
- bound.on('error',m=>{if(room===bound){alert(m.data?.message||'Game no longer available.');resetGame()}});
+ bound.on('room-ended',m=>{if(room===bound){alert(m.data?.reason||'The game ended.');resetGame({remote:true})}});
+ bound.on('error',m=>{if(room===bound){alert(m.data?.message||'Game no longer available.');resetGame({remote:true})}});
  bound.on('chat',m=>{if(room===bound)window.grReceiveChat?.(m.data)});
  bound.on('disconnect',()=>{if(room===bound){grSyncing=true;grSyncRequest=null;grUpdateConnection()}});
  bound.on('seat-replaced',()=>{if(room===bound){grSeatMoved=true;grUpdateConnection()}});
@@ -1042,8 +1099,14 @@ function grAttachRoom(host,avatar,saved=null){
  bound.on('action-result',m=>{if(room!==bound)return;const result=m.data||{};if(grPendingAction?.id===result.id){grPendingAction=null;if(result.error&&G){G.msg=result.error;grQueueRender()}else grUpdateConnection()}});
  hi();grRequestSync(true);
 }
-async function grConnectExisting(saved){code=saved.code;name=saved.G?.pl.find(p=>p.k===tok)?.name||localStorage.getItem('gr-social-name')||'Player';room=await R.join('rummy-'+code,saved.host,false,null,true);window.dispatchEvent(new CustomEvent('gr-room',{detail:{room,code,token:tok}}));grAttachRoom(saved.host,window.grOwnAvatar?.()||null,saved);render()}
-window.grPromoteSpectator=(bound,data)=>{bound.promote(data.code,data.presenceProof);room=bound;code=data.code;name=localStorage.getItem('gr-social-name')||'Friend';window.dispatchEvent(new CustomEvent('gr-room',{detail:{room,code,token:tok}}));grAttachRoom(false,window.grOwnAvatar?.()||null);window.grEnterGameRoom?.();render()};
+async function grConnectExisting(saved,epoch=grRoomEpoch){
+ const wanted=grRoomKey(saved.code);if(!wanted||grRoomWasClosed(wanted))return;
+ code=wanted;name=saved.G?.pl.find(p=>p.k===tok)?.name||localStorage.getItem('gr-social-name')||'Player';
+ const bound=await R.join('rummy-'+wanted,saved.host,false,null,true);
+ if(epoch!==grRoomEpoch||grRoomWasClosed(wanted)){if(saved.host)bound.emit('end-room',{}).catch(()=>{});bound.close();return}
+ room=bound;code=wanted;window.dispatchEvent(new CustomEvent('gr-room',{detail:{room,code,token:tok}}));grAttachRoom(saved.host,window.grOwnAvatar?.()||null,saved);render()
+}
+window.grPromoteSpectator=(bound,data)=>{grAllowExplicitRoom(data.code);bound.promote(data.code,data.presenceProof);room=bound;code=data.code;name=localStorage.getItem('gr-social-name')||'Friend';window.dispatchEvent(new CustomEvent('gr-room',{detail:{room,code,token:tok}}));grAttachRoom(false,window.grOwnAvatar?.()||null);window.grEnterGameRoom?.();render()};
 document.addEventListener('click',async e=>{
  const mm=e.target.closest('[data-m]');if(mm&&G){
   if(sel==null){
@@ -1057,6 +1120,7 @@ document.addEventListener('click',async e=>{
  if(a==='return-living'||a==='play-again'){if(statsState.get(G?.statsGameId)==='Saving statistics…'){alert('Please wait for statistics to finish saving.');return}const online=!!room;resetGame();if(a==='play-again'&&!online){isHost=true;G={ph:'lobby',n:8,pl:[{k:tok,name}]};window.grEnterGameRoom?.();render()}}
  else if(a==='retry-stats'){if(statsState.get(G?.statsGameId)!=='Saving statistics…'){statsState.delete(G?.statsGameId);render()}}
  else if(a==='resume-save'){restoreSolo()}
+ else if(a==='cancel-room'){if(!room||!isHost||!G?.pl?.filter(p=>!p.bot&&p.k!==tok&&p.k!=='x').length||confirm('Cancel this room for everyone?'))resetGame();return}
  else if(a==='ready'){send({t:'ready'})}
  else if(a=='openingdraw'){send({t:'draw',f:'p'})}
  else if(a=='solo'){isHost=true;G={ph:'lobby',n:8,pl:[{k:tok,name}]};render()}
@@ -1279,7 +1343,7 @@ document.getElementById('leancontrol').oninput=e=>{lean=Number(e.target.value)};
  window.gr3dTick=()=>{};
 })();
 </script>
-<style>#faceTableBtn{position:fixed;bottom:19%;right:12px;z-index:1001;border:1px solid #e5bb72;border-radius:22px;background:#3b2018e8;color:#ffdf9b;padding:11px 16px;font:bold 14px system-ui;box-shadow:0 3px 15px #0008;display:none}</style><button id="faceTableBtn" type="button">↩ Face table</button><script>(function(){const b=document.getElementById('faceTableBtn');function tick(){if(typeof yawT==='number'&&typeof pitchT==='number'){const a=Math.abs(Math.atan2(Math.sin(yawT),Math.cos(yawT)));b.style.display=a>.15||Math.abs(pitchT+.47)>.12?'block':'none'}requestAnimationFrame(tick)}b.onclick=()=>{yawT=0;pitchT=-.47;lean=.20};tick()})();</script><script src="/voice.js?v=comm3"></script><script>if("serviceWorker" in navigator)navigator.serviceWorker.register("/sw.js").catch(()=>{});</script><script src="/social.js?v=friendswatch2"></script><script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script><script src="/house.js?v=comm3"></script><button id="gr-game-menu" hidden style="position:fixed;right:8px;top:8px;z-index:1030;padding:6px 10px;background:#e4b45d;color:#24170f;border-radius:8px">☰ Game</button>
+<style>#faceTableBtn{position:fixed;bottom:19%;right:12px;z-index:1001;border:1px solid #e5bb72;border-radius:22px;background:#3b2018e8;color:#ffdf9b;padding:11px 16px;font:bold 14px system-ui;box-shadow:0 3px 15px #0008;display:none}</style><button id="faceTableBtn" type="button">↩ Face table</button><script>(function(){const b=document.getElementById('faceTableBtn');function tick(){if(typeof yawT==='number'&&typeof pitchT==='number'){const a=Math.abs(Math.atan2(Math.sin(yawT),Math.cos(yawT)));b.style.display=a>.15||Math.abs(pitchT+.47)>.12?'block':'none'}requestAnimationFrame(tick)}b.onclick=()=>{yawT=0;pitchT=-.47;lean=.20};tick()})();</script><script src="/voice.js?v=comm3"></script><script>if("serviceWorker" in navigator)navigator.serviceWorker.register("/sw.js").catch(()=>{});</script><script src="/social.js?v=roomcancel1"></script><script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script><script src="/house.js?v=comm3"></script><button id="gr-game-menu" hidden style="position:fixed;right:8px;top:8px;z-index:1030;padding:6px 10px;background:#e4b45d;color:#24170f;border-radius:8px">☰ Game</button>
 <script>
 (()=>{const b=document.getElementById('gr-game-menu');b.onclick=()=>{document.getElementById('gr-menu-popup')?.remove();const p=document.createElement('div');p.id='gr-menu-popup';p.style.cssText='position:fixed;top:45px;right:8px;z-index:1400;max-height:80dvh;overflow:auto;background:#24170f;color:white;padding:12px;border-radius:12px';const add=(t,f)=>{const x=document.createElement('button');x.textContent=t;x.style.cssText='display:block;margin:6px;padding:10px';x.onclick=()=>{p.remove();f()};p.append(x)};add('Resume game',()=>{});add('Friends',()=>window.grOpenFriends?.());if(room){add('Synchronize game',()=>window.grSyncGame?.());add('Voice settings',()=>window.grOpenVoice?.());add('Chat',()=>document.getElementById('gr-chat-toggle')?.click());add('Spectator communications',()=>window.grOpenComms?.());}add('Living room (keep game)',()=>window.grShowLivingRoom?.());if(isHost&&room)add(allowSpectators?'Disable spectators':'Allow spectators',()=>grSetSpectators(!allowSpectators));if(!room&&G?.hn)add('Save game',saveSolo);if(isHost&&G?.hn)add('Restart game',()=>{if(confirm('Restart from hand 1?')){if(room)send({t:'restart'});else{pend=null;sel=null;ord=[];startGame()}}});if(G)add('End / leave game permanently',()=>{if(confirm('Quit this game? Unsaved progress may be lost.'))resetGame()});document.body.append(p)};})();
 </script>

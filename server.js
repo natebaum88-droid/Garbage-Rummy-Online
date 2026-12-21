@@ -6,6 +6,49 @@ const PORT=Number(process.env.PORT||3000),rooms=new Map();
 const types={'/':'text/html; charset=utf-8','/index.html':'text/html; charset=utf-8','/voice.js':'application/javascript','/sw.js':'application/javascript','/manifest.webmanifest':'application/manifest+json','/icon.svg':'image/svg+xml','/icon-192.png':'image/png','/icon-512.png':'image/png'};
 const crypto=require('crypto');
 const profiles=new Map(), sessions=new Map(), invites=new Map(), parties=new Map(), partyOf=new Map();
+const closedRoomCodes=new Map();
+function markRoomEnded(code){
+ closedRoomCodes.delete(code);closedRoomCodes.set(code,Date.now()+86400000);
+ while(closedRoomCodes.size>10000)closedRoomCodes.delete(closedRoomCodes.keys().next().value);
+}
+function roomWasEnded(code){
+ const until=closedRoomCodes.get(code);if(!until)return false;
+ if(until<=Date.now()){closedRoomCodes.delete(code);return false}return true;
+}
+function retireParty(group){
+ if(!group)return;
+ if(group.launched&&group.code&&!rooms.has('rummy-'+group.code))markRoomEnded('rummy-'+group.code);
+ for(const member of group.members)if(partyOf.get(member)===group.id)partyOf.delete(member);
+ for(const [key,invite] of invites)if(invite.party===group.id)invites.delete(key);
+ parties.delete(group.id);
+}
+function retireRoomParty(roomCode){
+ const code=String(roomCode||'').replace(/^rummy-/,'');
+ for(const group of [...parties.values()])if(group.launched&&group.code===code)retireParty(group);
+}
+function endRoom(r,reason){
+ if(!r||rooms.get(r.code)!==r)return;
+ rooms.delete(r.code);markRoomEnded(r.code);retireRoomParty(r.code);
+ for(const peer of [...r.clients]){send(peer,{type:'event',event:'room-ended',data:{reason}});peer.close()}
+}
+function leavePartyMember(group,id){
+ if(!group)return;
+ group.members=group.members.filter(x=>x!==id);
+ group.accepted=group.accepted.filter(v=>v.from!==id);
+ if(partyOf.get(id)===group.id)partyOf.delete(id);
+ for(const [key,invite] of invites)if(invite.party===group.id&&(invite.from===id||invite.to===id))invites.delete(key);
+ if(!group.members.length)retireParty(group);
+}
+// Scope cancellation to the exact launch being abandoned. A late request
+// can never close a new group or room the same user has since created.
+function cancelPartyLaunch(id,code){
+ const group=parties.get(partyOf.get(id));
+ if(!group?.launched||typeof code!=='string'||group.code!==code)return false;
+ if(group.host===id){
+  const r=rooms.get('rummy-'+code);if(r)endRoom(r,'The host canceled the game.');else retireParty(group);
+ }else leavePartyMember(group,id);
+ return true;
+}
 // Spectating is authorized through accepted friends, never a public room code.
 const watchTickets=new Map();
 function mutualFriends(a,b){return a!==b&&!!profiles.get(a)?.friends.includes(b)&&!!profiles.get(b)?.friends.includes(a)}
@@ -150,9 +193,14 @@ async function social(req,res){
   party=group;invites.delete(v.key);
  }
  if(d.action==='dismissInvite'){const v=invites.get(d.target);if(v?.to===id)invites.delete(d.target)}
- if(d.action==='leaveParty'&&party){party.members=party.members.filter(x=>x!==id);partyOf.delete(id);party=null}
+ if(d.action==='cancelLaunch'){cancelPartyLaunch(id,d.target);party=parties.get(partyOf.get(id))}
+ if(d.action==='leaveParty'&&party){
+  if(party.launched&&party.host===id)cancelPartyLaunch(id,party.code);
+  else leavePartyMember(party,id);
+  party=null;
+ }
  if(party&&!party.launched){const rank=x=>party.accepted.filter(v=>v.from===x);party.host=[...party.members].sort((a,b)=>rank(b).length-rank(a).length||(rank(a)[0]?.seq??Infinity)-(rank(b)[0]?.seq??Infinity))[0];}
- if(d.action==='launchParty'){if(!party||party.host!==id||party.launched)return reply(403,{error:'Only elected host can start.'});party.launched=true;party.code=crypto.randomBytes(4).toString('hex')}
+ if(d.action==='launchParty'){if(!party||party.host!==id||party.launched)return reply(403,{error:'Only elected host can start.'});party.launched=true;party.launchedAt=Date.now();do{party.code=crypto.randomBytes(4).toString('hex')}while(rooms.has('rummy-'+party.code)||roomWasEnded('rummy-'+party.code))}
  let spectate=null;
  if(d.action==='spectate'){
   if(!other||!mutualFriends(id,other.id))return reply(403,{error:'You can only spectate accepted friends.'});
@@ -262,6 +310,7 @@ wss.on('connection',ws=>{
    const code=grant?grant.room.code:String(m.code||'').toLowerCase().replace(/[^a-z0-9-]/g,'').slice(0,48);
    if(!code)return send(ws,{type:'error',message:'Invalid room'});
    room=rooms.get(code);
+   if(!room&&roomWasEnded(code))return send(ws,{type:'error',message:'This game room has ended. Create a new room.',fatal:true});
    if(m.spectator&&(!room||!room.allowSpectators||m.host)){room=null;return send(ws,{type:'error',message:'Spectating is not enabled for this room. Ask the host to allow spectators.'})}
    identity=String(m.key||'');const secret=String(m.secret||'');if(!/^[a-f0-9]{16}$/.test(identity)||!/^[a-f0-9]{64}$/.test(secret)){room=null;return send(ws,{type:'error',message:'Invalid seat credentials.'})}
    if(m.resume&&!room)return send(ws,{type:'error',message:'This game has ended or the server restarted.'});
@@ -280,7 +329,7 @@ wss.on('connection',ws=>{
   if(ws.spectator&&!watchAllowed(ws.watchGrant,room)){recheckWatchers(room);return}
   if(['spectator-comm-request','spectator-join-request','spectator-response','spectator-revoke','spectator-chat'].includes(m.event)){specEvent(room,ws,m);return}
   if(ws.spectator&&m.event!=='voice'){if(m.event==='watch'&&room.allowSpectators&&room.publicState)send(ws,{type:'event',event:'spectator-state',data:room.publicState});return}
-  if(m.event==='end-room'&&isHost){rooms.delete(room.code);for(const peer of room.clients)if(peer!==ws){send(peer,{type:'event',event:'room-ended',data:{reason:'The host ended the game.'}});peer.close()}return}
+  if(m.event==='end-room'&&isHost){endRoom(room,'The host ended the game.');return}
   if(m.event==='spectator-mode'&&isHost){room.allowSpectators=m.data?.enabled===true;if(!room.allowSpectators){room.publicState=null;for(const peer of [...room.clients])if(peer.spectator){send(peer,{type:'event',event:'spectator-ended',data:{reason:'The host turned off spectating.'}});peer.close(1000,'Spectating disabled')}}publishRoom(room);return}
   if(m.event==='sync-request'){sendGameState(room,ws,typeof m.data?.request==='string'?m.data.request.slice(0,64):null);return}
   if(m.event==='act'){
@@ -322,11 +371,12 @@ wss.on('connection',ws=>{
   room.clients.delete(ws);for(const p of room.clients)p.permissions?.delete(ws.identity);updateComms(room);recheckWatchers(room);publishRoom(room);
   if(![...room.clients].some(p=>!p.spectator&&p.readyState===WebSocket.OPEN)){
    const saved=room,expiry=Date.now()+600000;saved.emptyUntil=expiry;
-   setTimeout(()=>{if(rooms.get(saved.code)===saved&&saved.emptyUntil===expiry&&![...saved.clients].some(p=>!p.spectator&&p.readyState===WebSocket.OPEN)){rooms.delete(saved.code);for(const peer of saved.clients){send(peer,{type:'event',event:'room-ended',data:{reason:'All players were disconnected for ten minutes.'}});peer.close()}}},600000).unref();
+   setTimeout(()=>{if(rooms.get(saved.code)===saved&&saved.emptyUntil===expiry&&![...saved.clients].some(p=>!p.spectator&&p.readyState===WebSocket.OPEN)){endRoom(saved,'All players were disconnected for ten minutes.')}},600000).unref();
   }
  });
 });
 // Native heartbeat removes silent or abandoned sockets. Game engine ticks independently of phones.
 setInterval(()=>{for(const w of wss.clients||[]){if(!w.alive){w.terminate();continue}w.alive=false;try{w.ping()}catch{w.terminate()}}},15000).unref();
 setInterval(()=>{for(const r of rooms.values())if([...r.clients].some(p=>!p.spectator&&p.readyState===WebSocket.OPEN)){try{r.game.tick()}catch(e){console.error('Game tick:',e.message)}}},120).unref();
+setInterval(()=>{for(const group of [...parties.values()])if(group.launched&&group.launchedAt&&Date.now()-group.launchedAt>600000&&!rooms.has('rummy-'+group.code))retireParty(group)},60000).unref();
 server.listen(PORT,()=>console.log('Garbage Rummy running on port '+PORT));
