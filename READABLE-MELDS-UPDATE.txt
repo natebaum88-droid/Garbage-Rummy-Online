@@ -8,8 +8,9 @@ What's new
   camera-facing trays. Their cards now have the larger cream-backed,
   red/black rank and suit identifier in the upper-left corner, with a
   badge sized to remain exposed when cards overlap.
-* The face-up discard on the table and the four-second opening/discard
-  popup have enlarged upper-left rank and suit identifiers.
+* The four-second opening/discard popup has enlarged upper-left rank and
+  suit identifiers. The later Discard Preview update restores the original
+  angled card on the table and adds a fixed upright preview of its top card.
 * The scrollable Melds viewer shows the same easy-read identifiers.
 * Your existing meld tray and hand remain unchanged.
 

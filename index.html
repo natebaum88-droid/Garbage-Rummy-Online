@@ -48,6 +48,21 @@ table{width:100%;border-collapse:collapse}td,th{padding:3px;text-align:center}h1
  .gr-row-cards .gr-index{font-size:calc(var(--gr-pip) * .80)}
  .buy-spotlight .gr-discard-face{position:relative;display:block;padding:0;border:0;background:none;overflow:hidden;--gr-pip:38px}
  .gr-discard-face img{display:block;width:100%;height:100%;object-fit:fill;border-radius:9px;pointer-events:none}
+ /* Read-only, camera-independent view of the top discard. Fit inside the
+    existing bottom badge band, not the card fan or the tabletop. */
+ #gr-discard-preview[hidden],body.gr-living-active #gr-discard-preview{display:none!important}
+ #gr-discard-preview{--gr-preview-room:calc(15vw - 12px);--gr-photo-w:min(calc((var(--gr-badge-space) - 12px) * 5 / 7),calc(var(--gr-preview-room) - 10px));position:fixed;right:calc(env(safe-area-inset-right,0px) + 6px);bottom:calc(var(--gr-safe-bottom) + 3px);z-index:18;display:flex;align-items:center;gap:5px;max-width:var(--gr-preview-room);height:calc(var(--gr-badge-space) - 6px);padding:2px 4px;background:#2a1b11ed;color:#ffebbd;border:1px solid #d6a65a;border-radius:9px;box-shadow:0 2px 6px #0006;pointer-events:none;user-select:none}
+ .gr-top-discard-photo{position:relative;display:block;width:var(--gr-photo-w);aspect-ratio:5/7;flex:none;overflow:hidden;border-radius:3px;--gr-pip:calc(var(--gr-photo-w) * .45)}
+ .gr-top-discard-photo img{display:block;width:100%;height:100%;object-fit:fill}
+ .gr-top-discard-photo .gr-index{display:none}
+ .gr-preview-copy{display:flex;flex-direction:column;align-items:center;gap:2px;flex:none}
+ .gr-preview-copy small{font:bold 10px/1 system-ui;opacity:1;color:#f2d7a3}
+ .gr-preview-value{font:bold 20px/1 Georgia,serif;background:#fff5d9;color:#130e0b;padding:2px 3px;border-radius:4px;white-space:nowrap}
+ .gr-preview-value.gr-red{color:#b90f18}
+ #gr-discard-preview[data-compact="true"] .gr-preview-copy{display:none}
+ #gr-discard-preview[data-compact="true"] .gr-top-discard-photo .gr-index{display:flex;font-size:calc(var(--gr-pip) * .8)}
+ @media(orientation:landscape) and (max-height:650px){.gr-preview-copy{gap:1px}.gr-preview-copy small{font-size:8px}.gr-preview-value{font-size:13px;padding:1px 3px}}
+
  .buy-spotlight .gr-discard-face .gr-index{font-size:calc(var(--gr-pip) * .80);padding:2px 0 3px;box-shadow:1px 1px 2px #63280055}
  @media(max-width:380px){.buy-spotlight .gr-discard-face{--gr-pip:32px}}
  @media(orientation:landscape) and (max-height:650px){.buy-spotlight .gr-discard-face{--gr-pip:min(38px,9.2vh)}}
@@ -520,7 +535,25 @@ const grTray=document.createElement('div'),grViewer=document.createElement('asid
 grTray.id='gr-my-melds';grTray.hidden=true;grTray.setAttribute('role','group');grTray.setAttribute('aria-label','Your melds on the table');
 grViewer.className='gr-meld-viewer';grViewer.hidden=true;grViewer.setAttribute('aria-label','Table melds');
 grViewer.innerHTML='<div class="gr-meld-head"><b>Melds</b><button data-a="tm" aria-label="Close meld viewer">Close ✕</button></div><div class="gr-meld-scroll" tabindex="0"></div>';
-document.body.append(grTray,grViewer);
+const grDiscardPreview=document.createElement('aside');
+grDiscardPreview.id='gr-discard-preview';grDiscardPreview.hidden=true;
+grDiscardPreview.dataset.compact='true';grDiscardPreview.setAttribute('aria-label','Top discard');
+document.body.append(grTray,grViewer,grDiscardPreview);
+let grPreviewBadge=null;
+function grMeasureDiscardPreview(){
+ if(grDiscardPreview.hidden||!grPreviewBadge?.isConnected)return;
+ const inset=parseFloat(getComputedStyle(grDiscardPreview).right)||6;
+ const width=Math.max(20,Math.floor(innerWidth-grPreviewBadge.getBoundingClientRect().right-inset-6));
+ grDiscardPreview.style.setProperty('--gr-preview-room',width+'px');
+ grDiscardPreview.dataset.compact=width<98?'true':'false';
+}
+const grPreviewObserver=typeof ResizeObserver==='function'?new ResizeObserver(grMeasureDiscardPreview):null;
+function grSetPreviewBadge(b){
+ if(grPreviewBadge===b)return;
+ grPreviewObserver?.disconnect();grPreviewBadge=b;grPreviewObserver?.observe(b);
+ grMeasureDiscardPreview();
+}
+addEventListener('resize',grMeasureDiscardPreview);
 const grMeldScroll=grViewer.querySelector('.gr-meld-scroll');
 let grTrayEntries=[],grPileGroup=null,grMeldKey='',grSizeKey='',grTrayKey='';
 const grText=value=>String(value).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -536,6 +569,19 @@ function grMeldFace(id){
 }
 function grDiscardFace(id){
  return '<span class="big-discard gr-discard-face"><img draggable="false" alt="'+grRank(rk(id))+SU[su(id)]+'" src="'+grCardArt(id)+'">'+grCardIndex(id)+'</span>';
+}
+// Only the current public discard is shown; never show a historical or private card.
+function grRefreshDiscardPreview(live){
+ const id=live&&G.ph==='play'&&G.top!=null?G.top:null;
+ if(id==null){grDiscardPreview.hidden=true;grDiscardPreview.removeAttribute('data-card');grDiscardPreview.replaceChildren();return;}
+ const key=String(id);
+ if(grDiscardPreview.dataset.card!==key){
+  const rank=grRank(rk(id)),s=su(id),red=s===1||s===2;
+  grDiscardPreview.innerHTML='<span class="gr-top-discard-photo"><img draggable="false" alt="'+rank+SU[s]+'" src="'+grCardArt(id)+'">'+grCardIndex(id)+'</span><span class="gr-preview-copy" aria-hidden="true"><small>Discard</small><b class="gr-preview-value'+(red?' gr-red':'')+'">'+rank+SU[s]+'</b></span>';
+  grDiscardPreview.dataset.card=key;
+ }
+ const wasHidden=grDiscardPreview.hidden;grDiscardPreview.hidden=false;
+ if(wasHidden||!grPreviewObserver)grMeasureDiscardPreview();
 }
 function grMeldButton(){
  if(!G.melds.length||G.ph!=='play')return '';
@@ -638,7 +684,7 @@ function build3d(){const live=G&&G.hands&&G.ph!='lobby'&&me>=0;
   hd.position.y=1.22;hd.castShadow=true;g.add(hd);HEADS[s]=hd;const tb=cyl(.19,.22,.55,sh.getHex(),0,.8,0,g,16);
   [-1,1].forEach(sd=>{const a=cyl(.045,.045,.4,sh.getHex(),sd*.22,.92,-.2,g,8);a.rotation.x=Math.PI/2;const hh=new THREE.Mesh(new THREE.SphereGeometry(.05,8,8),skin);hh.position.set(sd*.14,.95,-.42);g.add(hh)});
   const t=tag(p.name);t.position.y=1.5;g.add(t)})}
- clr(dyn);syncOrder();grPileGroup=null;grRefreshMelds(live);if(G&&G.eid&&G.eid!=lastEid){lastEid=G.eid;if(G.ev&&G.ev.s!=me){animateCardAction(G.ev.s,G.ev.t);if(['lay','buy','out','chat'].includes(G.ev.t))say(G.ev.s,pick((CHR[G.pl[G.ev.s].name]?.L||[])[({lay:0,buy:1,out:2})[G.ev.t]??3]||LN[G.ev.t]||LN.chat))}}if(!live)return;
+ clr(dyn);syncOrder();grPileGroup=null;grRefreshMelds(live);grRefreshDiscardPreview(live);if(G&&G.eid&&G.eid!=lastEid){lastEid=G.eid;if(G.ev&&G.ev.s!=me){animateCardAction(G.ev.s,G.ev.t);if(['lay','buy','out','chat'].includes(G.ev.t))say(G.ev.s,pick((CHR[G.pl[G.ev.s].name]?.L||[])[({lay:0,buy:1,out:2})[G.ev.t]??3]||LN[G.ev.t]||LN.chat))}}if(!live)return;
  HEADS.forEach((h,s)=>h&&h.material.emissive.setHex(G.turn==s&&G.ph=='play'?0x886600:0));
  grPileGroup=new THREE.Group();dyn.add(grPileGroup);
  const pile=Math.max(.015,Math.min(.06,(G.pn||0)*.0006)),pm=new THREE.Mesh(new THREE.BoxGeometry(CW,pile,CH),[ed,ed,bk,ed,ed,ed]);pm.scale.set(2,1,2);pm.position.set(-.22,.75+pile/2,-.18);pm.rotation.y=.1;pm.castShadow=true;pm.userData.pile='p';grPileGroup.add(pm);pm.visible=true;
@@ -653,7 +699,7 @@ function build3d(){const live=G&&G.hands&&G.ph!='lobby'&&me>=0;
  discardPad.position.set(.22,.754,-.18);discardPad.userData.pile='d';grPileGroup.add(discardPad);discardPad.visible=true;
  const padBorder=new THREE.Mesh(new THREE.BoxGeometry(.25,.004,.31),mat(0xe0b46b));
  padBorder.position.set(.22,.749,-.18);grPileGroup.add(padBorder);padBorder.visible=true;
- discardCards.forEach((id,i)=>{const c=card(id,true);c.scale.set(1.9,1,1.9);c.position.set(.22,.774+i*.003,-.18);c.rotation.y=0;c.userData.pile='d';grPileGroup.add(c);c.visible=true});
+ discardCards.forEach((id,i)=>{const c=card(id);c.scale.set(1.9,1,1.9);c.position.set(.22,.774+i*.003,-.18);c.rotation.y=0;c.userData.pile='d';grPileGroup.add(c);c.visible=true});
  // When no card is present, show an empty discard slot instead of silently hiding it.
  if(!discardCards.length){const empty=labelPlane('DISCARD\nEMPTY',.39,.42);empty.position.set(.22,.779,-.18);empty.userData.pile='d';grPileGroup.add(empty);empty.visible=true}
  const drawHit=new THREE.Mesh(new THREE.BoxGeometry(.22,.016,.28),new THREE.MeshBasicMaterial({visible:false}));drawHit.position.set(-.22,.79,-.18);drawHit.userData.pile='p';grPileGroup.add(drawHit);
@@ -1153,7 +1199,7 @@ function notifyPrivate(m){
  while(notificationTimers.size>3)dismissPrivateToast(notificationTimers.keys().next().value);
 }
 function updateToggle(){toggle.textContent='Chat'+(unread?' ('+unread+')':'')}function drawChat(){log.replaceChildren();for(const m of history.filter(m=>target?m.to&&(m.from===target||m.to===target):!m.to)){const line=make('div');const who=m.from===tok?'You':G?.pl.find(p=>p.k===m.from)?.name||'Player';line.append(make('strong',who+': '),document.createTextNode(m.text));log.append(line)}log.scrollTop=log.scrollHeight}function choices(){const people=(G?.pl||[]).filter(p=>!p.bot&&p.k!==tok);const key=people.map(p=>p.k+p.name).join('|');if(key===signature&&select.options.length)return;signature=key;select.replaceChildren(new Option('Everyone at table',''),...people.map(p=>new Option('Private: '+p.name,p.k)));if(!people.some(p=>p.k===target))target='';select.value=target}function refreshAudio(){audioOptions.replaceChildren();if(target&&window.grPlayerAudioControls)audioOptions.append(window.grPlayerAudioControls(target))}window.addEventListener('gr-voice-change',()=>{if(!panel.hidden)refreshAudio()});function open(k=''){if(!room)return;choices();target=k;select.value=k;panel.hidden=false;unread=0;updateToggle();refreshAudio();drawChat()}toggle.onclick=()=>panel.hidden?open():panel.hidden=true;select.onchange=()=>{target=select.value;refreshAudio();drawChat()};form.onsubmit=async e=>{e.preventDefault();const text=input.value.trim();if(!text||!room)return;try{await room.emit('chat',{to:target||null,text});input.value=''}catch{alert('Disconnected. Try again.')}};window.grReceiveChat=m=>{if(!m||typeof m.text!=='string')return;if(m.error){alert(m.text);return}if(m.to&&m.from!==tok&&m.to!==tok)return;history.push(m);if(history.length>300)history.shift();notifyPrivate(m);if(panel.hidden||(target?!(m.to&&(m.from===target||m.to===target)):!!m.to)){if(m.from!==tok)unread++;updateToggle()}else drawChat()};
-window.grSeatLabels=()=>{if(lastRoom!==room){lastRoom=room;history=[];unread=0;target='';panel.hidden=true;signature='';clearPrivateToasts();updateToggle()}const live=G?.hands&&me>=0&&['ready','play'].includes(G.ph);toggle.hidden=!live||!room;if(!live){root.hidden=true;panel.hidden=true;return}root.hidden=false;const keys=new Set(G.pl.map(p=>p.k));for(const [k,b] of labels)if(!keys.has(k)){b.remove();labels.delete(k)}G.pl.forEach((p,i)=>{let b=labels.get(p.k);if(!b){b=make('button');b.className='gr-seat-label';b.type='button';root.append(b);labels.set(p.k,b)}const image=p.avatar||(i===me?window.grOwnAvatar?.():null)||AV[p.name];const status=G.ph==='ready'?(G.ready[i]?'✓ READY':'Arranging'):(G.turn===i?'Your turn'.replace('Your',i===me?'Your':p.name+"’s"):(G.down[i]?'✓ Down · ':'')+G.hands[i].length+' cards')+' · '+tot(i);const key=[p.name,image,status,i===me].join('|');if(b.dataset.key!==key){b.dataset.key=key;const pic=make(image?'img':'span',image?'':p.name.slice(0,2));if(image)pic.src=image;else pic.className='initial';const txt=make('span',p.name+(i===me?' (you)':''));txt.append(make('small',status));b.replaceChildren(pic,txt)}b.classList.toggle('active',G.ph==='play'&&G.turn===i);b.classList.toggle('ready',G.ph==='ready'&&G.ready[i]);b.onclick=()=>{if(!p.bot&&i!==me)open(p.k)};b.classList.toggle("gr-own-seat",i===me);if(i===me){handG.updateWorldMatrix(true,true);let bottom=-1;for(const id of ord){const card=hp[id];if(!card||(drag&&drag.moved&&drag.id==id))continue;for(const xx of [-CW/2,CW/2])for(const yy of [0,CH]){v.set(xx,yy,0);card.localToWorld(v);v.project(cam);bottom=Math.max(bottom,(1-v.y)*innerHeight/2)}}if(bottom<0){v.set(0,0,0);handG.localToWorld(v);v.project(cam);bottom=(1-v.y)*innerHeight/2}b.hidden=false;b.style.left="50%";b.style.top="auto";b.style.bottom="calc(env(safe-area-inset-bottom, 0px) + 10px)";return}else{const th=ang(i),r=seatRadius()-.45;v.set(Math.sin(th)*r,1.10,Math.cos(th)*r)}v.project(cam);const x=(v.x+1)*innerWidth/2,y=(1-v.y)*innerHeight/2;b.hidden=v.z< -1||v.z>1||x<35||x>innerWidth-35||y<65||y>innerHeight;b.style.bottom="auto";b.style.left=x+'px';b.style.top=y+'px';
+window.grSeatLabels=()=>{if(lastRoom!==room){lastRoom=room;history=[];unread=0;target='';panel.hidden=true;signature='';clearPrivateToasts();updateToggle()}const live=G?.hands&&me>=0&&['ready','play'].includes(G.ph);toggle.hidden=!live||!room;if(!live){root.hidden=true;panel.hidden=true;return}root.hidden=false;const keys=new Set(G.pl.map(p=>p.k));for(const [k,b] of labels)if(!keys.has(k)){b.remove();labels.delete(k)}G.pl.forEach((p,i)=>{let b=labels.get(p.k);if(!b){b=make('button');b.className='gr-seat-label';b.type='button';root.append(b);labels.set(p.k,b)}const image=p.avatar||(i===me?window.grOwnAvatar?.():null)||AV[p.name];const status=G.ph==='ready'?(G.ready[i]?'✓ READY':'Arranging'):(G.turn===i?'Your turn'.replace('Your',i===me?'Your':p.name+"’s"):(G.down[i]?'✓ Down · ':'')+G.hands[i].length+' cards')+' · '+tot(i);const key=[p.name,image,status,i===me].join('|');if(b.dataset.key!==key){b.dataset.key=key;const pic=make(image?'img':'span',image?'':p.name.slice(0,2));if(image)pic.src=image;else pic.className='initial';const txt=make('span',p.name+(i===me?' (you)':''));txt.append(make('small',status));b.replaceChildren(pic,txt)}b.classList.toggle('active',G.ph==='play'&&G.turn===i);b.classList.toggle('ready',G.ph==='ready'&&G.ready[i]);b.onclick=()=>{if(!p.bot&&i!==me)open(p.k)};b.classList.toggle("gr-own-seat",i===me);if(i===me){handG.updateWorldMatrix(true,true);let bottom=-1;for(const id of ord){const card=hp[id];if(!card||(drag&&drag.moved&&drag.id==id))continue;for(const xx of [-CW/2,CW/2])for(const yy of [0,CH]){v.set(xx,yy,0);card.localToWorld(v);v.project(cam);bottom=Math.max(bottom,(1-v.y)*innerHeight/2)}}if(bottom<0){v.set(0,0,0);handG.localToWorld(v);v.project(cam);bottom=(1-v.y)*innerHeight/2}b.hidden=false;b.style.left="50%";b.style.top="auto";b.style.bottom="calc(env(safe-area-inset-bottom, 0px) + 10px)";grSetPreviewBadge(b);return}else{const th=ang(i),r=seatRadius()-.45;v.set(Math.sin(th)*r,1.10,Math.cos(th)*r)}v.project(cam);const x=(v.x+1)*innerWidth/2,y=(1-v.y)*innerHeight/2;b.hidden=v.z< -1||v.z>1||x<35||x>innerWidth-35||y<65||y>innerHeight;b.style.bottom="auto";b.style.left=x+'px';b.style.top=y+'px';
  // Keep the far player's badge off Ready and the turn banner on short displays.
  b.classList.toggle('gr-above-controls',!b.hidden&&y<205&&Math.abs(x-innerWidth/2)<64)
  });if(!panel.hidden)choices()};})();
