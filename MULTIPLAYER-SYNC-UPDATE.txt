@@ -1,0 +1,75 @@
+GARBAGE RUMMY — Multiplayer synchronization repair
+===================================================
+
+This release starts from the Discard Preview update, so the LA deck art,
+readable melds, top discard preview and existing game screens remain.
+
+IMPORTANT: The multiplayer architecture has changed. In earlier builds,
+the host's phone processed turns, shuffled/dealt cards, ran bots and sent
+state updates to friends. If the host browser paused, an action or update
+could be missed and devices could show different turns.
+
+In this release, the Node server owns each online game's deck, hands,
+melds, turn, discard pile, buy timer, bots and scores. All phones, including
+the host, receive a revisioned, private snapshot from that server.
+Solo play still uses the local game engine.
+
+What changed:
+* Every online move is checked on the server against the hand, turn and
+  discard it belongs to. Delayed/duplicate commands cannot advance a later
+  turn or draw an extra card.
+* Phones request refreshed state every three seconds and immediately after
+  returning to the game. Devices reconnect automatically after losing
+  service; an original seat credential can replace a stale connection.
+* If a device is offline, it displays a synchronization/reconnect status
+  instead of a misleading turn. Other players can keep playing if the
+  offline person is not the current player. The game waits for the actual
+  player whose turn it is, rather than automatically skipping their turn.
+* Game menu > Synchronize game refreshes the current online state.
+* Repeated identical snapshots do not rebuild the 3D table. Bursts of new
+  states are coalesced into one display update per animation frame.
+* Private hands stay private; observers receive only public game state.
+
+DEPLOY THE THREE FILES TOGETHER (not only index.html):
+1. Finish active games and back up the current GitHub repository.
+2. Extract the ZIP. Upload/replace index.html, server.js, and game-engine.js
+   in the root of your GitHub game repository. game-engine.js is NEW and
+   REQUIRED. You may upload the complete archive contents instead.
+   If updating from an earlier version than Discard Preview, upload all
+   game files, not just those three.
+3. Commit the files. In Render, allow auto-deploy (or manually deploy the
+   new commit). Wait for the service to show Live.
+4. Every player must close their game tabs or installed web app and reopen
+   the current game URL. Old versions cannot join the new multiplayer
+   protocol. If necessary, refresh the browser again.
+5. Start a new room and invite friends as usual. Existing rooms are
+   cleared on redeploy.
+
+No database migration or new npm dependency is required. Keep the
+existing Render environment variables and use a single Render instance.
+Games are held in server memory; a Render restart or a room empty of
+connected players for ten minutes ends the room. Rejoining on the same
+device works while its original room and seat credentials still exist.
+Host controls are still reserved to the host. If the host's actual turn
+comes up while their phone is offline, wait for the host to reconnect.
+
+TESTING
+All inline JavaScript and server scripts were syntax checked. The
+following automated tests passed:
+* test-multiplayer-sync.cjs: real Node WebSockets with four clients,
+  simultaneous Ready, duplicate draw, host offline continuation,
+  missed-update recovery, stale turn rejection, original-seat rejoin,
+  socket takeover, privacy, old-client and fake-state rejection.
+* test-client-sync.cjs: the actual browser connection/state handlers
+  exercised with real WebSockets and a mocked DOM/frame scheduler,
+  including forced reconnect, host recovery without a local deck, and
+  repeated-snapshot rendering suppression.
+* test-game-engine.cjs: opening purchase/bonus draw, normal 4-second
+  take priority, queued purchase, independent rooms and server bot turn.
+* test-spectator.cjs: server public-only state, seat credentials, voice
+  permissions/chat, spectator promotion and rejoin.
+
+Run npm test after npm install to repeat these tests. The live Render
+deployment, real user accounts, actual mobile WebGL rendering, all seven
+hands end-to-end, and real-device microphone/voice audio have not been
+tested as part of this update.

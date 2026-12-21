@@ -1,5 +1,7 @@
 const http=require('http'),fs=require('fs'),path=require('path');
 const WebSocket=require('ws');
+const {createGame}=require('./game-engine');
+const GAME_PROTOCOL=2;
 const PORT=Number(process.env.PORT||3000),rooms=new Map();
 const types={'/':'text/html; charset=utf-8','/index.html':'text/html; charset=utf-8','/voice.js':'application/javascript','/sw.js':'application/javascript','/manifest.webmanifest':'application/manifest+json','/icon.svg':'image/svg+xml','/icon-192.png':'image/png','/icon-512.png':'image/png'};
 const crypto=require('crypto');
@@ -9,7 +11,7 @@ const watchTickets=new Map();
 function mutualFriends(a,b){return a!==b&&!!profiles.get(a)?.friends.includes(b)&&!!profiles.get(b)?.friends.includes(a)}
 function activeFriendRoom(id,onlyRoom){
  for(const r of onlyRoom?[onlyRoom]:rooms.values()){
-  if(!r.allowSpectators||!r.publicState||r.host.readyState!==WebSocket.OPEN)continue;
+  if(!r.allowSpectators||!r.publicState)continue;
   if([...r.clients].some(w=>!w.spectator&&w.readyState===WebSocket.OPEN&&w.friendIdentity===id&&r.playerKeys.has(w.identity)))return r;
  }
  return null;
@@ -178,7 +180,34 @@ const server=http.createServer((req,res)=>{
  fs.readFile(path.join(__dirname,file),(err,data)=>{if(err){res.writeHead(404);return res.end('Not found')};res.writeHead(200,{'Content-Type':types[pathname],'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'});res.end(data)});
 });
 const wss=new WebSocket.Server({server,path:'/ws'});
-function send(ws,obj){if(ws.readyState===WebSocket.OPEN)ws.send(JSON.stringify(obj))}
+function send(ws,obj){if(ws?.readyState!==WebSocket.OPEN)return false;try{ws.send(JSON.stringify(obj));return true}catch{return false}}
+function sendGameState(r,w,sync=null){
+ if(w.spectator||!r.game)return;
+ const state=r.game.snapshot(w.identity);if(!state)return;
+ const connected=[...r.clients].filter(p=>validPlayer(r,p)).map(p=>p.identity);
+ send(w,{type:'event',event:'st',data:{to:w.identity,state,connected,allowSpectators:r.allowSpectators,serverTime:Date.now(),sync}});
+}
+function publishRoom(r){
+ if(rooms.get(r.code)!==r)return;
+ const keys=r.game.keys,changed=keys.length!==r.playerKeys.size||keys.some(k=>!r.playerKeys.has(k));
+ r.playerKeys=new Set(keys);
+ r.publicState=r.allowSpectators?publicSnapshot(r.game.publicState()):null;
+ for(const w of r.clients){if(!w.spectator)sendGameState(r,w);else if(r.publicState&&watchAllowed(w.watchGrant,r))send(w,{type:'event',event:'spectator-state',data:r.publicState})}
+ if(changed){updateComms(r);recheckWatchers(r)}
+}
+function rememberAction(r,key,id){
+ let ids=r.actionIds.get(key);if(!ids){ids=new Set();r.actionIds.set(key,ids)}
+ if(ids.has(id))return false;
+ ids.add(id);if(ids.size>64)ids.delete(ids.values().next().value);return true;
+}
+function gameAction(r,w,d){
+ const id=d?.id;
+ if(typeof id!=='string'||!/^[a-f0-9-]{36}$/i.test(id)){return send(w,{type:'event',event:'action-result',data:{id:null,error:'Refresh the game to use the new multiplayer connection.'}})}
+ let error=null;
+ if(rememberAction(r,w.identity,id)){try{error=r.game.action(w.identity,d)}catch(e){console.error('Game action:',e.message);error='The game could not apply that move. Please try again.'}}
+ sendGameState(r,w);
+ send(w,{type:'event',event:'action-result',data:{id,error}});
+}
 function validPlayer(r,w){return !w.spectator&&r.playerKeys.has(w.identity)&&w.readyState===WebSocket.OPEN}
 function pairGrant(r,a,b){const spec=a.spectator?a:b,player=a.spectator?b:a;if(a.spectator===b.spectator||!validPlayer(r,player)||!watchAllowed(spec.watchGrant,r))return null;return spec.permissions?.get(player.identity)||null}
 function updateComms(r){for(const w of r.clients){const peers=[];for(const p of r.clients){if(p===w||p.readyState!==WebSocket.OPEN)continue;const g=pairGrant(r,w,p);if(g&&(g.chat||g.voice))peers.push({id:p.identity,name:p.spectator?profiles.get(p.watchGrant.viewer)?.name||'Spectator':r.publicState?.players.find(q=>q.key===p.identity)?.name||'Player',...g})}send(w,{type:'event',event:'spectator-peers',data:peers})}voicePolicies(r)}
@@ -194,7 +223,13 @@ function specEvent(r,w,m){const d=m.data||{},sendEvent=(p,event,data)=>send(p,{t
  }
  if(m.event==='spectator-response'){
   const q=r.requests?.get(d.id);if(!q||q.target!==w||!validPlayer(r,w))return;r.requests.delete(d.id);const v=q.from;if(q.until<Date.now()||v.readyState!==WebSocket.OPEN||!v.spectator||!watchAllowed(v.watchGrant,r))return err('Request expired.');
-  if(q.join){if(r.pendingPromotions?.size)return sendEvent(v,'spectator-notice',{text:'Another join is being processed. Try again.'});if(w!==r.host||d.accept!==true)return sendEvent(v,'spectator-notice',{text:'Join request declined.'});if(!r.publicState?.players.some(p=>p.bot)||!['ready','play','end'].includes(r.publicState.ph))return sendEvent(v,'spectator-notice',{text:'No bot seat available.'});const profile=profiles.get(v.watchGrant.viewer);r.pendingPromotions??=new Map();r.pendingPromotions.set(v.identity,v);setTimeout(()=>r.pendingPromotions.delete(v.identity),15000).unref();return sendEvent(w,'bot-replace',{key:v.identity,name:profile?.name||'Friend',avatar:profile?.avatar||null});}
+  if(q.join){
+   if(w.identity!==r.hostKey||d.accept!==true)return sendEvent(v,'spectator-notice',{text:'Join request declined.'});
+   const profile=profiles.get(v.watchGrant.viewer),viewer=v.watchGrant.viewer;
+   if(!r.game.promote(v.identity,profile?.name||'Friend',profile?.avatar||null))return sendEvent(v,'spectator-notice',{text:'No bot seat available.'});
+   v.spectator=false;v.friendIdentity=viewer;v.watchGrant=null;v.permissions=null;v.voicePrefs=null;
+   r.playerKeys.add(v.identity);sendEvent(v,'spectator-promoted',{code:r.code.slice(6),presenceProof:v.presenceProof});updateComms(r);publishRoom(r);return;
+  }
   const g={voice:d.voice===true,chat:d.chat===true};if(!g.voice&&!g.chat)return sendEvent(v,'spectator-notice',{text:'Communication request declined.'});v.permissions??=new Map();v.permissions.set(w.identity,g);updateComms(r);return sendEvent(v,'spectator-notice',{text:'Communication approved.'});
  }
  if(m.event==='spectator-revoke'){const p=[...r.clients].find(p=>p.identity===d.target);if(!p)return;const spec=w.spectator?w:p,player=w.spectator?p:w;if(spec.spectator&&!player.spectator){spec.permissions?.delete(player.identity);updateComms(r)}return}
@@ -215,10 +250,13 @@ function publicSnapshot(d){
 }
 wss.on('connection',ws=>{
  let room=null,isHost=false,identity='';
+ ws.alive=true;ws.on('pong',()=>{ws.alive=true});ws.on('error',()=>{});
  ws.on('message',raw=>{
+  ws.alive=true;
   if(raw.length>300000)return ws.close(1009,'Too large');let m;try{m=JSON.parse(raw)}catch{return}
   if(m.type==='join'){
    if(room)return;
+   if(m.protocol!==GAME_PROTOCOL)return send(ws,{type:'error',message:'Game update required. Close and reopen the game on every device.',fatal:true});
    const grant=m.spectator&&typeof m.watchTicket==='string'?watchTickets.get(m.watchTicket):null;
    if(m.spectator&&(!grant||m.host||!watchAllowed(grant,grant.room)))return send(ws,{type:'error',message:'Open Friends and select an available friend to spectate.'});
    const code=grant?grant.room.code:String(m.code||'').toLowerCase().replace(/[^a-z0-9-]/g,'').slice(0,48);
@@ -228,21 +266,31 @@ wss.on('connection',ws=>{
    identity=String(m.key||'');const secret=String(m.secret||'');if(!/^[a-f0-9]{16}$/.test(identity)||!/^[a-f0-9]{64}$/.test(secret)){room=null;return send(ws,{type:'error',message:'Invalid seat credentials.'})}
    if(m.resume&&!room)return send(ws,{type:'error',message:'This game has ended or the server restarted.'});
    if(m.host&&room&&room.hostKey!==identity){room=null;return send(ws,{type:'error',message:'Room already exists'})}
-   if(!room){if(!m.host)return send(ws,{type:'error',message:'Host has not created this room'});room={host:ws,hostKey:identity,clients:new Set(),code,allowSpectators:false,publicState:null,playerKeys:new Set([identity]),seatSecrets:new Map()};rooms.set(code,room)}
+   if(!room){if(!m.host)return send(ws,{type:'error',message:'Host has not created this room'});room={host:ws,hostKey:identity,clients:new Set(),code,allowSpectators:false,publicState:null,playerKeys:new Set([identity]),seatSecrets:new Map(),actionIds:new Map()};rooms.set(code,room);const created=room;room.game=createGame(identity,()=>publishRoom(created))}
    if(room.seatSecrets.has(identity)&&room.seatSecrets.get(identity)!==secret||m.resume&&!room.playerKeys.has(identity)||m.spectator&&room.playerKeys.has(identity)){room=null;return send(ws,{type:'error',message:'Seat credentials do not match an active player.'})}
-   for(const peer of room.clients)if(peer!==ws&&peer.identity===identity&&peer.readyState===WebSocket.OPEN){room=null;return send(ws,{type:'error',message:'Seat already connected'})}
-   room.seatSecrets.set(identity,secret);if(m.host){room.host=ws;isHost=true}
-   ws.identity=identity;ws.spectator=!!m.spectator;ws.watchGrant=grant;ws.presenceProof=crypto.randomBytes(32).toString('hex');room.clients.add(ws);send(ws,{type:'ready',presenceProof:ws.spectator?null:ws.presenceProof});return;
+   if(!m.spectator&&room.game.phase!=='lobby'&&!room.playerKeys.has(identity)){room=null;return send(ws,{type:'error',message:'Game already started. Rejoin with your original device or request a bot seat.',fatal:true})}
+   if(!m.spectator&&room.game.phase==='lobby'&&!room.playerKeys.has(identity)&&room.playerKeys.size>=16){room=null;return send(ws,{type:'error',message:'Room is full.',fatal:true})}
+   // A reconnect with the original secret supersedes a stale socket (mobile Wi-Fi/cellular handoff).
+   // An older connection is removed before terminating so its close handler cannot evict the new one.
+   for(const peer of [...room.clients])if(peer!==ws&&peer.identity===identity){room.clients.delete(peer);send(peer,{type:'event',event:'seat-replaced',data:{reason:'This seat was opened on another device or tab.'}});peer.close(4001,'Seat moved')}
+   room.seatSecrets.set(identity,secret);if(!m.spectator&&room.hostKey===identity){room.host=ws;isHost=true}
+   ws.identity=identity;ws.spectator=!!m.spectator;ws.watchGrant=grant;ws.presenceProof=crypto.randomBytes(32).toString('hex');room.clients.add(ws);send(ws,{type:'ready',presenceProof:ws.spectator?null:ws.presenceProof,protocol:GAME_PROTOCOL});publishRoom(room);updateComms(room);return;
   }
-  if(!room||rooms.get(room.code)!==room||m.type!=='event')return;
+  if(!room||rooms.get(room.code)!==room||!room.clients.has(ws)||m.type!=='event')return;
   if(ws.spectator&&!watchAllowed(ws.watchGrant,room)){recheckWatchers(room);return}
   if(['spectator-comm-request','spectator-join-request','spectator-response','spectator-revoke','spectator-chat'].includes(m.event)){specEvent(room,ws,m);return}
-  if(m.event==='bot-replace-result'&&isHost){const key=m.data?.key,v=room.pendingPromotions?.get(key);if(!v){send(ws,{type:'event',event:'bot-replace-abort',data:{key}});return}room.pendingPromotions.delete(key);if(m.data.ok!==true||v.readyState!==WebSocket.OPEN||!v.spectator){send(v,{type:'event',event:'spectator-notice',data:{text:'Bot seat no longer available.'}});if(m.data.ok===true)send(ws,{type:'event',event:'bot-replace-abort',data:{key}});return}v.spectator=false;v.friendIdentity=v.watchGrant.viewer;v.watchGrant=null;v.permissions=null;v.voicePrefs=null;room.playerKeys.add(key);send(v,{type:'event',event:'spectator-promoted',data:{code:room.code.slice(6),presenceProof:v.presenceProof}});updateComms(room);return}
   if(ws.spectator&&m.event!=='voice'){if(m.event==='watch'&&room.allowSpectators&&room.publicState)send(ws,{type:'event',event:'spectator-state',data:room.publicState});return}
-  if(m.event==='room-roster'&&isHost){const keys=m.data?.keys;if(Array.isArray(keys)){room.playerKeys=new Set(keys.filter(k=>typeof k==='string'&&/^[a-f0-9]{16}$/.test(k)).slice(0,16));room.playerKeys.add(identity);for(const p of room.clients)if(!p.spectator&&!room.playerKeys.has(p.identity))p.voicePrefs=null;voicePolicies(room);recheckWatchers(room)}return}
   if(m.event==='end-room'&&isHost){rooms.delete(room.code);for(const peer of room.clients)if(peer!==ws){send(peer,{type:'event',event:'room-ended',data:{reason:'The host ended the game.'}});peer.close()}return}
-  if(m.event==='spectator-mode'&&isHost){room.allowSpectators=m.data?.enabled===true;if(!room.allowSpectators){room.publicState=null;for(const peer of room.clients)if(peer.spectator){send(peer,{type:'event',event:'spectator-ended',data:{reason:'The host turned off spectating.'}});peer.close(1000,'Spectating disabled')}}return}
-  if(m.event==='spectator-state'&&isHost){if(room.allowSpectators){const snapshot=publicSnapshot(m.data);if(snapshot){room.publicState=snapshot;recheckWatchers(room);for(const peer of room.clients)if(peer.spectator&&watchAllowed(peer.watchGrant,room))send(peer,{type:'event',event:'spectator-state',data:snapshot})}}return}
+  if(m.event==='spectator-mode'&&isHost){room.allowSpectators=m.data?.enabled===true;if(!room.allowSpectators){room.publicState=null;for(const peer of [...room.clients])if(peer.spectator){send(peer,{type:'event',event:'spectator-ended',data:{reason:'The host turned off spectating.'}});peer.close(1000,'Spectating disabled')}}publishRoom(room);return}
+  if(m.event==='sync-request'){sendGameState(room,ws,typeof m.data?.request==='string'?m.data.request.slice(0,64):null);return}
+  if(m.event==='act'){
+   const d=m.data||{};
+   if(d.t==='hello'){if(!room.game.join(identity,d.name,d.avatar)){send(ws,{type:'error',message:'This game has already started or is full.',fatal:true});return}sendGameState(room,ws);return}
+   if(!room.playerKeys.has(identity))return;
+   gameAction(room,ws,d);return;
+  }
+  // Clients may never supply authoritative states, roster changes, or bot results.
+  if(['st','room-roster','spectator-state','bot-replace-result'].includes(m.event))return;
   if(m.event==='chat'){
     const d=m.data||{}, now=Date.now();if(!room.playerKeys.has(identity)||typeof d.text!=='string'||d.text.length>500||!d.text.trim())return;
     if(now-(ws.lastChat||0)<700)return send(ws,{type:'event',event:'chat',data:{error:true,text:'Please wait before sending another message.'}});ws.lastChat=now;
@@ -251,15 +299,6 @@ wss.on('connection',ws=>{
     if(to!==null&&!recipients.length)return send(ws,{type:'event',event:'chat',data:{error:true,text:'That player is not connected.'}});
     const payload={type:'event',event:'chat',data:{from:identity,to,text:d.text.trim(),at:now}};
     for(const peer of new Set([ws,...recipients]))send(peer,payload);
-   }else if(m.event==='act'){
-   if(isHost)return;const d=m.data||{};
-   if(typeof d.k!=='string'||!d.k||d.k.length>16)return;
-   if(!identity){if(d.t!=='hello')return;identity=d.k}
-   if(identity!==d.k||d.t!=='hello'&&!room.playerKeys.has(identity))return;ws.identity=identity;
-   send(room.host,{type:'event',event:'act',data:d});
-  }else if(m.event==='st'&&isHost){
-   const d=m.data||{};if(!d.to||!d.state)return;
-   for(const peer of room.clients)if(peer!==ws&&!peer.spectator&&peer.identity===d.to)send(peer,{type:'event',event:'st',data:d});
   }else if(m.event==='voice'){
    const d=m.data||{};
    if((ws.spectator?!watchAllowed(ws.watchGrant,room):!room.playerKeys.has(identity))||d.from!==identity||!['hello','offer','answer','ice','bye','prefs','reset'].includes(d.kind)||typeof d.session!=='string'||!/^[-a-f0-9]{36}$/.test(d.session))return;
@@ -278,6 +317,16 @@ wss.on('connection',ws=>{
 
   }
  });
- ws.on('close',()=>{if(!room)return;room.clients.delete(ws);for(const p of room.clients)p.permissions?.delete(ws.identity);updateComms(room);recheckWatchers(room);if(isHost&&room.host===ws){const saved=room;setTimeout(()=>{if(saved.host===ws&&ws.readyState!==WebSocket.OPEN){rooms.delete(saved.code);for(const peer of saved.clients){send(peer,{type:'event',event:'room-ended',data:{reason:'The host did not reconnect within ten minutes.'}});peer.close()}}},600000).unref()}});
+ ws.on('close',()=>{
+  if(!room||!room.clients.has(ws))return;
+  room.clients.delete(ws);for(const p of room.clients)p.permissions?.delete(ws.identity);updateComms(room);recheckWatchers(room);publishRoom(room);
+  if(![...room.clients].some(p=>!p.spectator&&p.readyState===WebSocket.OPEN)){
+   const saved=room,expiry=Date.now()+600000;saved.emptyUntil=expiry;
+   setTimeout(()=>{if(rooms.get(saved.code)===saved&&saved.emptyUntil===expiry&&![...saved.clients].some(p=>!p.spectator&&p.readyState===WebSocket.OPEN)){rooms.delete(saved.code);for(const peer of saved.clients){send(peer,{type:'event',event:'room-ended',data:{reason:'All players were disconnected for ten minutes.'}});peer.close()}}},600000).unref();
+  }
+ });
 });
+// Native heartbeat removes silent or abandoned sockets. Game engine ticks independently of phones.
+setInterval(()=>{for(const w of wss.clients||[]){if(!w.alive){w.terminate();continue}w.alive=false;try{w.ping()}catch{w.terminate()}}},15000).unref();
+setInterval(()=>{for(const r of rooms.values())if([...r.clients].some(p=>!p.spectator&&p.readyState===WebSocket.OPEN)){try{r.game.tick()}catch(e){console.error('Game tick:',e.message)}}},120).unref();
 server.listen(PORT,()=>console.log('Garbage Rummy running on port '+PORT));

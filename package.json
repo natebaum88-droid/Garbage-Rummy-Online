@@ -1,1 +1,1 @@
-{"name":"garbage-rummy-family","version":"1.0.0","private":true,"scripts":{"start":"node server.js"},"dependencies":{"ws":"^8.18.0"},"engines":{"node":">=18"}}
+{"name":"garbage-rummy-family","version":"1.1.0","private":true,"scripts":{"start":"node server.js","test":"node test-game-engine.cjs && node test-spectator.cjs && node test-multiplayer-sync.cjs && node test-client-sync.cjs"},"dependencies":{"ws":"^8.18.0"},"engines":{"node":">=18"}}
