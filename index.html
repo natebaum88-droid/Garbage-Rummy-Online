@@ -105,7 +105,13 @@ table{width:100%;border-collapse:collapse}td,th{padding:3px;text-align:center}h1
  #hud.gr-laid .msg{align-self:center;max-width:94%;padding:1px 8px;background:#24170fdd;border-radius:5px}
 }
 
-</style><style>.gr-round-scores{position:fixed;inset:0;margin:auto;width:min(92vw,540px);max-height:82dvh;height:max-content;overflow:auto;box-sizing:border-box;color:#fff0d0;background:#24170f;border:2px solid #d6a65a;z-index:2147483647;pointer-events:auto}.gr-round-scores table{width:100%;border-collapse:collapse}.gr-round-scores td,.gr-round-scores th{padding:5px;border-bottom:1px solid #765332;text-align:right}.gr-round-scores td:first-child,.gr-round-scores th:first-child{text-align:left}.gr-round-scores::backdrop{background:#0008}</style></head><body><canvas id="cv"></canvas><div id="voicebar" style="position:fixed;right:8px;bottom:calc(env(safe-area-inset-bottom,0px) + 8px);z-index:60;display:none;gap:5px;align-items:center;background:#21170eee;border-radius:12px;padding:5px;pointer-events:auto"><button id="voice-toggle" style="padding:8px 10px">🎤 Join voice</button><span id="voice-status" style="font-size:11px;max-width:110px">Off</span></div><div id="gr-connection" style="position:fixed;bottom:0;left:0;z-index:80;color:white;background:#321;padding:3px"></div><div id="hud"></div><div id="viewtools"><button id="lookcards">Center cards</button><button id="lookcenter">Look ahead</button><label>Lean <input id="leancontrol" type="range" min="0" max="0.75" step="0.01" value="0.20"></label></div>
+</style><style>.gr-round-scores{position:fixed;inset:0;margin:auto;width:min(92vw,540px);max-height:82dvh;height:max-content;overflow:auto;box-sizing:border-box;color:#fff0d0;background:#24170f;border:2px solid #d6a65a;z-index:2147483647;pointer-events:auto}.gr-round-scores table{width:100%;border-collapse:collapse}.gr-round-scores td,.gr-round-scores th{padding:5px;border-bottom:1px solid #765332;text-align:right}.gr-round-scores td:first-child,.gr-round-scores th:first-child{text-align:left}.gr-round-scores::backdrop{background:#0008}</style>
+<style>
+#hud .gr-stock-info{flex-basis:100%;font-size:11px;line-height:1.25;color:#ddc9a5;font-weight:500}
+#hud .gr-shuffle-notice{flex-basis:100%;text-align:center;background:#efd18b;color:#39200d;border-radius:7px;padding:4px 6px;font-size:13px;font-weight:800;line-height:1.25}
+#hud .gr-shuffle-notice[hidden]{display:none!important}
+</style>
+</head><body><canvas id="cv"></canvas><div id="voicebar" style="position:fixed;right:8px;bottom:calc(env(safe-area-inset-bottom,0px) + 8px);z-index:60;display:none;gap:5px;align-items:center;background:#21170eee;border-radius:12px;padding:5px;pointer-events:auto"><button id="voice-toggle" style="padding:8px 10px">🎤 Join voice</button><span id="voice-status" style="font-size:11px;max-width:110px">Off</span></div><div id="gr-connection" style="position:fixed;bottom:0;left:0;z-index:80;color:white;background:#321;padding:3px"></div><div id="hud"></div><div id="viewtools"><button id="lookcards">Center cards</button><button id="lookcenter">Look ahead</button><label>Lean <input id="leancontrol" type="range" min="0" max="0.75" step="0.01" value="0.20"></label></div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 
 <script>
@@ -224,9 +230,40 @@ function tryAdd(m0,c,dir){const m={...m0,ids:[...m0.ids]};
 // ---- host game engine ----
 let allowSpectators=false;
 function grSetSpectators(enabled){if(!isHost||!room)return;room.emit('spectator-mode',{enabled:!!enabled}).catch(()=>grRequestSync(true))}
-function sync(){if(!G||room)return;G.rev=(G.rev||0)+1;G.pn=P.pile.length;G.ds=P.disc.slice(-6);G.top=P.disc.length?P.disc[P.disc.length-1]:null;grCheckpoint();render()}
-function pd(){if(!P.pile.length&&P.disc.length>1){const t=P.disc.pop();P.pile=shuf(P.disc);P.disc=[t]}return P.pile.pop()}
-function deal(hn){pend=null;botBuyKey='';botBuyOffers=[];staging=[];stageGroups=[];privateMelds=[];selectedForPlay=[];const N=G.pl.length,nd=Math.ceil(N/2),d=[];for(let i=0;i<nd*52;i++)d.push(i);shuf(d);
+function sync(){if(!G||room)return;G.rev=(G.rev||0)+1;updateDeckState();grCheckpoint();render()}
+// Each physical card has its own ID: deck number * 52 + suit * 13 + rank offset.
+function stockCanDraw(n=1){return P.pile.length+Math.max(0,P.disc.length-1)>=n}
+function buyStockAvailable(){return P.disc.length>0&&stockCanDraw()&&P.pile.length+P.disc.length>=3}
+// Never recycle the visible top discard. If there is nothing below it, wait.
+function recycleDiscard(){
+ if(P.pile.length||P.disc.length<2)return false;
+ const top=P.disc[P.disc.length-1];
+ P.pile=shuf(P.disc.slice(0,-1));P.disc=[top];
+ G.shuffleCount=(G.shuffleCount||0)+1;G.shuffleUntil=Date.now()+2400;
+ return true;
+}
+function pd(){recycleDiscard();return P.pile.length?P.pile.pop():null}
+function buyCards(h){
+ if(!buyStockAvailable())return false;
+ // Refill before removing the visible discard, so it remains the actual top.
+ recycleDiscard();const top=P.disc.pop(),bonus=pd();h.push(top,bonus);
+ return true;
+}
+function auditDeck(){
+ if(!G.hands||G.ph==='lobby')return;
+ const decks=Math.ceil(G.pl.length/2),total=decks*52;
+ G.deckCount=decks;G.cardTotal=total;
+ const ids=[...P.pile,...P.disc,...G.hands.flat(),...G.melds.flatMap(m=>m.ids)];
+ if(Object.prototype.hasOwnProperty.call(G,'waitingOpeningCard'))ids.push(G.waitingOpeningCard);
+ const invalid=ids.length!==total||ids.some(c=>!Number.isInteger(c)||c<0||c>=total)||new Set(ids).size!==total;
+ if(invalid){G.deckError=true;G.buyUntil=0;pendingBuy=null;G.msg='Card count error. Restart the game to restore a complete deck.';console.error('Garbage Rummy: card inventory check failed',{expected:total,actual:ids.length,unique:new Set(ids).size});}
+}
+function updateDeckState(){
+ auditDeck();
+ if(G.ph==='play'&&!G.deckError)recycleDiscard();
+ G.pn=P.pile.length;G.discardCount=P.disc.length;G.ds=P.disc.slice(-6);G.top=P.disc.length?P.disc[P.disc.length-1]:null;
+}
+function deal(hn){pend=null;botBuyKey='';botBuyOffers=[];staging=[];stageGroups=[];privateMelds=[];selectedForPlay=[];const N=G.pl.length,nd=Math.ceil(N/2),d=shuf(Array.from({length:nd*52},(_,i)=>i));G.deckCount=nd;G.cardTotal=d.length;G.shuffleCount=0;G.shuffleUntil=0;G.deckError=false;
  G.hands=G.pl.map(()=>d.splice(0,H[hn].n));P.pile=d;let t;for(;;){t=P.pile.pop();if(!wild(t))break;P.pile.splice(Math.floor(Math.random()*(P.pile.length+1)),0,t)}
  P.disc=[];G.waitingOpeningCard=t;G.ready=G.pl.map(p=>!!p.bot);G.melds=[];G.down=G.pl.map(()=>0);G.turn=(hn-1)%N;G.drawn=0;G.open=1;G.buyUntil=0;pendingBuy=null;G.lastDiscarder=-1;G.openBuyer=-1;G.openingDrawPending=0;G.hn=hn;G.ph='ready';G.msg='Arrange your cards, then tap READY. The opening card stays hidden until everyone is ready.';sync()}
 function startGame(){G.statsGameId=crypto.randomUUID();let i=0;while(G.pl.length<G.n){const botName=BN[i%BN.length]||('Bot '+(i+1));G.pl.push({k:'b'+i,name:botName,bot:1});i++} G.sc=G.pl.map(()=>[]);deal(1)}
@@ -256,7 +293,7 @@ function ev(s,t){G.ev={s,t};G.eid=(G.eid|0)+1}
 function rm(h,c){h.splice(h.indexOf(c),1)}
 let pendingBuy=null;
 function settlePendingBuy(){if(!pendingBuy||!G||G.ph!=='play')return;const req=pendingBuy;if(G.buyUntil!==req.until||G.open||G.drawn){pendingBuy=null;return}if(Date.now()<G.buyUntil)return;pendingBuy=null;act(req.s,{t:'buy',queued:true})}
-function act(s,a){if(!G||s<0)return;
+function act(s,a){if(!G||s<0||G.deckError)return;
  if(G.ph==='ready'){
   if(a.t==='ready'&&G.ready&&!G.ready[s]){
    G.ready[s]=true;
@@ -270,11 +307,19 @@ function act(s,a){if(!G||s<0)return;
   return;
  }
  if(G.ph!=='play')return;const h=G.hands[s],cur=G.turn==s,q=H[G.hn],nm=G.pl[s].name;G.msg='';
- if(a.t=='draw'&&cur&&!G.drawn){if(G.openingDrawPending&&a.f==='d'){G.msg='Opening purchase is a bonus. Draw a new card from the deck to start your turn';sync();return}if(G.open&&a.f==='d'){G.msg='Opening card must be bought; no player has priority';sync();return}if(!G.open&&G.buyUntil&&Date.now()<G.buyUntil&&a.f!=='d'){G.msg='You have first choice of the discard for 4 seconds';sync();return;}if(a.f==='d'&&P.disc.length){h.push(P.disc.pop());if(G.open)h.push(pd());G.msg=nm+(G.open?' bought the opening card!':' claimed the discard first!')}else h.push(pd());G.buyUntil=0;G.drawn=1;G.open=0;G.openingDrawPending=0;pendingBuy=null;botBuyOffers=[];ev(s,'draw')}
- else if(a.t=='buy'&&!G.drawn&&!G.down[s]&&P.disc.length&&!wild(P.disc[P.disc.length-1])&&s!==G.lastDiscarder&&G.buyUntil){
-   if(G.open){if(Date.now()<G.buyUntil){h.push(P.disc.pop(),pd());G.open=0;G.openBuyer=s;G.openingDrawPending=1;G.buyUntil=0;pendingBuy=null;botBuyOffers=[];G.msg=nm+' bought the opening card plus a bonus card. '+G.pl[G.turn].name+' must still draw from the deck to start the turn!';ev(s,'buy')}}
+ if(a.t==='buy'&&!buyStockAvailable()){G.msg='Not enough cards in the draw pile to buy this discard.';sync();return}
+ if(a.t=='draw'&&cur&&!G.drawn){
+  if(G.openingDrawPending&&a.f==='d'){G.msg='Opening purchase is a bonus. Draw a new card from the deck to start your turn';sync();return}
+  if(G.open&&a.f==='d'){G.msg='Opening card must be bought; no player has priority';sync();return}
+  if(!G.open&&G.buyUntil&&Date.now()<G.buyUntil&&a.f!=='d'){G.msg='You have first choice of the discard for 4 seconds';sync();return}
+  if(a.f==='d'&&!P.disc.length||a.f!=='d'&&!stockCanDraw()){G.msg='Draw pile empty — take an available discard.';sync();return}
+  if(a.f==='d'){h.push(P.disc.pop());G.msg=nm+' claimed the discard first!'}else h.push(pd());
+  G.buyUntil=0;G.drawn=1;G.open=0;G.openingDrawPending=0;pendingBuy=null;botBuyOffers=[];ev(s,'draw')
+ }
+ else if(a.t=='buy'&&buyStockAvailable()&&!G.drawn&&!G.down[s]&&P.disc.length&&!wild(P.disc[P.disc.length-1])&&s!==G.lastDiscarder&&G.buyUntil){
+   if(G.open){if(Date.now()<G.buyUntil){buyCards(h);G.open=0;G.openBuyer=s;G.openingDrawPending=1;G.buyUntil=0;pendingBuy=null;botBuyOffers=[];G.msg=nm+' bought the opening card plus a bonus card. '+G.pl[G.turn].name+' must still draw from the deck to start the turn!';ev(s,'buy')}}
    else if(!cur){if(Date.now()<G.buyUntil&&!a.queued){if(!pendingBuy)pendingBuy={s,until:G.buyUntil};G.msg=G.pl[pendingBuy.s].name+' requested the discard — waiting for turn player';}
-     else if(Date.now()>=G.buyUntil&&(!pendingBuy||pendingBuy.s===s)){h.push(P.disc.pop(),pd());G.buyUntil=0;pendingBuy=null;botBuyOffers=[];G.msg=nm+' bought the discard!';ev(s,'buy')}}
+     else if(Date.now()>=G.buyUntil&&(!pendingBuy||pendingBuy.s===s)){buyCards(h);G.buyUntil=0;pendingBuy=null;botBuyOffers=[];G.msg=nm+' bought the discard!';ev(s,'buy')}}
  }
  else if(a.t=='lay'&&cur&&G.drawn&&!G.down[s]){const sol=a.g?buildMelds(a.g,h,q):solve(h,q.q,q.d);if(!sol)G.msg=a.g?'Those groups don’t make the required combinations':nm+' can’t lay down yet';else{
    let rest=h.filter(x=>!sol.some(m=>m.ids.includes(x))),ms=[...G.melds,...sol.map(m=>({...m,o:s}))],ok=true;
@@ -284,7 +329,7 @@ function act(s,a){if(!G||s<0)return;
  else if(a.t=='disc'&&cur&&G.drawn&&h.includes(a.i)){if(wild(a.i))G.msg='Wild 2s can’t be discarded';else if(G.hn===7&&h.length===1)G.msg='Hand 7: play your final card on a meld to go out, not the discard pile';else{rm(h,a.i);P.disc.push(a.i);G.buyUntil=Date.now()+4000;pendingBuy=null;G.lastDiscarder=s;ev(s,'disc');if(!h.length)endHand(s);else{G.turn=(G.turn+1)%G.pl.length;G.drawn=0;if(Math.random()<.1)ev(s,'chat')}}}
  sync()}
 function bot(){const s=G.turn,h=G.hands[s],q=H[G.hn];
- if(!G.drawn){if(G.buyUntil&&Date.now()<G.buyUntil)return;let f='p';const t=P.disc[P.disc.length-1];if(!G.open&&t!=null&&!G.down[s]&&solve([...h,t],q.q,q.d)&&!solve(h,q.q,q.d))f='d';else if(!G.open&&t!=null&&(CHR[G.pl[s].name]||{}).grab&&!G.down[s]&&h.some(x=>rk(x)==rk(t)&&!wild(x))&&Math.random()<.5)f='d';return act(s,{t:'draw',f})}
+ if(!G.drawn){if(G.buyUntil&&Date.now()<G.buyUntil)return;let f='p';const t=P.disc[P.disc.length-1];if(!G.open&&t!=null&&!G.down[s]&&solve([...h,t],q.q,q.d)&&!solve(h,q.q,q.d))f='d';else if(!G.open&&t!=null&&(CHR[G.pl[s].name]||{}).grab&&!G.down[s]&&h.some(x=>rk(x)==rk(t)&&!wild(x))&&Math.random()<.5)f='d';if(f==='p'&&!stockCanDraw()&&t!=null&&!G.open&&!G.openingDrawPending)f='d';return act(s,{t:'draw',f})}
  if(!G.down[s])act(s,{t:'lay'});
  if(G.ph!='play')return;
  if(G.down[s])for(const c of [...G.hands[s]])for(let m=0;m<G.melds.length&&G.ph=='play';m++)if(G.hands[s].includes(c)&&tryAdd(G.melds[m],c)){act(s,{t:'add',i:c,m});break}
@@ -312,7 +357,7 @@ function buyDeficit(hand,q){
  return Math.max(0,(states[0]?.missing??99)-w);
 }
 function botBuyTick(){
- if(!isHost||room||!G||G.ph!=='play'||G.drawn||!P.disc.length)return;
+ if(!isHost||room||!G||G.ph!=='play'||G.deckError||G.drawn||!buyStockAvailable())return;
  const t=P.disc[P.disc.length-1], now=Date.now(), q=H[G.hn];
  if(wild(t)||!G.buyUntil)return;
  const key=[G.hn,G.turn,G.lastDiscarder,G.buyUntil,t,G.open].join(':');
@@ -331,9 +376,9 @@ function botBuyTick(){
  if(offer.i===G.turn&&!G.open)act(offer.i,{t:'draw',f:'d'});else act(offer.i,{t:'buy'});
 }
 setInterval(botBuyTick,120);setInterval(()=>{if(isHost&&!room)settlePendingBuy()},90);
-setInterval(()=>{if(isHost&&!room&&G&&G.ph=='play'&&G.pl[G.turn].bot)bot()},1300);
+setInterval(()=>{if(isHost&&!room&&G&&G.ph=='play'&&!G.deckError&&G.pl[G.turn].bot)bot()},1300);
 
-setInterval(()=>{if(G&&G.ph==='play'&&G.buyUntil&&Date.now()>=G.buyUntil&&document.querySelector('.buy-spotlight')){render();return}if(G&&G.ph==='play'&&G.buyUntil&&Date.now()<G.buyUntil){const m=document.querySelector('#hud .msg');if(m)m.textContent='Buy window — '+Math.ceil((G.buyUntil-Date.now())/1000)+'s remaining';const c=document.getElementById('buy-clock');if(c)c.textContent=Math.ceil((G.buyUntil-Date.now())/1000)+'s';}},200);
+setInterval(()=>{grUpdateShuffleNotice();if(G&&G.ph==='play'&&G.buyUntil&&Date.now()>=G.buyUntil&&document.querySelector('.buy-spotlight')){render();return}if(G&&G.ph==='play'&&G.buyUntil&&Date.now()<G.buyUntil){const m=document.querySelector('#hud .msg');if(m)m.textContent='Buy window — '+Math.ceil((G.buyUntil-Date.now())/1000)+'s remaining';const c=document.getElementById('buy-clock');if(c)c.textContent=Math.ceil((G.buyUntil-Date.now())/1000)+'s';}},200);
 // ---- 3D scene ----
 const cv=$('#cv'),sc=new THREE.Scene(),cam=new THREE.PerspectiveCamera(56,1,.05,30),rd=new THREE.WebGLRenderer({canvas:cv,antialias:true,alpha:true});
 sc.background=null;rd.setClearColor(0x000000,0);sc.add(cam);rd.shadowMap.enabled=true;rd.shadowMap.type=THREE.PCFSoftShadowMap;rd.setPixelRatio(Math.min(devicePixelRatio,1.65));rd.outputColorSpace=THREE.SRGBColorSpace;rd.toneMapping=THREE.ACESFilmicToneMapping;rd.toneMappingExposure=1.05;
@@ -728,10 +773,10 @@ function build3d(){const live=G&&G.hands&&G.ph!='lobby'&&me>=0;
  clr(dyn);syncOrder();grPileGroup=null;grRefreshMelds(live);grRefreshDiscardPreview(live);if(G&&G.eid&&G.eid!=lastEid){lastEid=G.eid;if(G.ev&&G.ev.s!=me){animateCardAction(G.ev.s,G.ev.t);if(['lay','buy','out','chat'].includes(G.ev.t))say(G.ev.s,pick((CHR[G.pl[G.ev.s].name]?.L||[])[({lay:0,buy:1,out:2})[G.ev.t]??3]||LN[G.ev.t]||LN.chat))}}if(!live)return;
  HEADS.forEach((h,s)=>h&&h.material.emissive.setHex(G.turn==s&&G.ph=='play'?0x886600:0));
  grPileGroup=new THREE.Group();dyn.add(grPileGroup);
- const pile=Math.max(.015,Math.min(.06,(G.pn||0)*.0006)),pm=new THREE.Mesh(new THREE.BoxGeometry(CW,pile,CH),[ed,ed,bk,ed,ed,ed]);pm.scale.set(2,1,2);pm.position.set(-.22,.75+pile/2,-.18);pm.rotation.y=.1;pm.castShadow=true;pm.userData.pile='p';grPileGroup.add(pm);pm.visible=true;
- if(!(G.pn>0)){const stockLabel=labelPlane('DRAW\nPILE',.34,.37);stockLabel.position.set(-.22,.785,-.18);stockLabel.userData.pile='p';grPileGroup.add(stockLabel)}
+ const pile=Math.max(.015,Math.min(.06,(G.pn||0)*.0006)),pm=new THREE.Mesh(new THREE.BoxGeometry(CW,pile,CH),[ed,ed,bk,ed,ed,ed]);pm.scale.set(2,1,2);pm.position.set(-.22,.75+pile/2,-.18);pm.rotation.y=.1;pm.castShadow=true;pm.userData.pile='p';grPileGroup.add(pm);pm.visible=G.pn>0;
+ if(!(G.pn>0)){const stockLabel=labelPlane('DRAW PILE\nEMPTY',.34,.37);stockLabel.position.set(-.22,.785,-.18);stockLabel.userData.pile='p';grPileGroup.add(stockLabel)}
  const cu=G.turn==me&&G.ph=='play'&&!G.drawn,by=!cu&&G.ph=='play'&&!G.drawn&&!G.down[me]&&G.top!=null;
- [[-.22,cu],[.22,cu||by||(G.turn==me&&G.ph=='play'&&G.drawn&&sel!=null)]].forEach(([x,on],i)=>{if(!on)return;const rg=new THREE.Mesh(new THREE.RingGeometry(.105,.115,40),new THREE.MeshBasicMaterial({color:0xffd24a,side:2}));rg.rotation.x=-Math.PI/2;rg.position.set(x,.757,-.18);rg.userData.pile=i?'d':'p';grPileGroup.add(rg);if(window.gr3dDealing)rg.visible=false});
+ [[-.22,cu&&G.pn>0],[.22,cu||by||(G.turn==me&&G.ph=='play'&&G.drawn&&sel!=null)]].forEach(([x,on],i)=>{if(!on)return;const rg=new THREE.Mesh(new THREE.RingGeometry(.105,.115,40),new THREE.MeshBasicMaterial({color:0xffd24a,side:2}));rg.rotation.x=-Math.PI/2;rg.position.set(x,.757,-.18);rg.userData.pile=i?'d':'p';grPileGroup.add(rg);if(window.gr3dDealing)rg.visible=false});
  // Always render the current face-up discard, even if recent-discard history is missing.
  const discardCards=(G.top!=null?[G.top]:G.ds&&G.ds.length?[G.ds[G.ds.length-1]]:[]);
  // A permanent, visibly labeled discard landing area remains even when the pile is empty
@@ -873,7 +918,7 @@ function attemptPhysicalLay(){
  staging=[];
 }
 document.addEventListener('click',e=>{if(e.target.closest('[data-a=claim]')){e.stopImmediatePropagation();send({t:'draw',f:'d'});}},true);
-function tapPile(p){if(G.ph!='play')return;const cur=G.turn==me;
+function tapPile(p){if(G.ph!='play'||G.deckError)return;const cur=G.turn==me;
  // Tap a card to select it, then tap the discard pile to discard that card.
  // Dragging a card directly onto the discard pile also works (pointerup above).
  if(p==='d'&&cur&&G.drawn){
@@ -940,16 +985,34 @@ window.grResumeActiveGame=async()=>{
 };
 function saveSolo(){if(!G||room)return;try{localStorage.setItem(saveKey,JSON.stringify({G,P,ord,privateMelds,selectedForPlay,pendingBuy,remaining:Math.max(0,(G.buyUntil||0)-Date.now())}));alert('Game saved on this device.')}catch(e){alert('Save failed: '+e.message)}}
 function restoreSolo(){try{const v=JSON.parse(localStorage.getItem(saveKey));if(!v?.G||!v.P)return;G=v.G;P=v.P;G.pl.find(p=>!p.bot).k=tok;isHost=true;ord=v.ord||[];privateMelds=v.privateMelds||[];selectedForPlay=v.selectedForPlay||[];pendingBuy=v.pendingBuy||null;G.buyUntil=v.remaining?Date.now()+v.remaining:0;if(pendingBuy)pendingBuy.until=G.buyUntil;sync()}catch(e){alert('Could not restore game: '+e.message)}}
+function grDeckInfo(){
+ const decks=G.deckCount||Math.ceil(G.pl.length/2), total=decks*52;
+ const count=G.pn??0;
+ return '<div class="gr-stock-info">'+decks+' decks · '+total+' cards · '+count+' in draw pile</div>';
+}
+function grShuffleNotice(){
+ const empty=G.ph==='play'&&G.pn===0;
+ const shuffling=G.ph==='play'&&G.shuffleUntil>Date.now();
+ return '<div id="gr-shuffle-notice" class="gr-shuffle-notice" role="status" '+(shuffling||empty?'':'hidden')+'>'+(shuffling?'Shuffling discard pile':empty?'Draw pile empty — take an available discard':'')+'</div>';
+}
+function grUpdateShuffleNotice(){
+ const n=document.getElementById('gr-shuffle-notice');if(!n||!G)return;
+ const shuffling=G.ph==='play'&&G.shuffleUntil>Date.now(),empty=G.ph==='play'&&G.pn===0;
+ n.hidden=!shuffling&&!empty;
+ const text=shuffling?'Shuffling discard pile':empty?'Draw pile empty — take an available discard':'';
+ if(n.textContent!==text)n.textContent=text;
+}
 function render(){const A=$('#hud');A.classList.toggle('gr-playing',G?.ph==='play');A.classList.toggle('gr-laid',G?.ph==='play'&&G.down?.[me]&&!pend);A.style.zIndex='';const menu=document.getElementById('gr-game-menu');if(menu)menu.hidden=!!G&&G.ph!=='lobby';
  if(!G){A.innerHTML=`<div class="box"><h1>🃏 Garbage Rummy</h1><small>270° room · table and cards anchored in place · bots and friends · voice chat</small><input id="nm" value="${name}" maxlength="12" placeholder="Your name"><button data-a="solo">Play vs bots</button>${localStorage.getItem(saveKey)?'<button data-a="resume-save" class="g">Resume saved game</button>':''}${R?`<button data-a="host" class="g">Host online room</button><div style="display:flex;gap:6px"><input id="cd" value="${new URLSearchParams(location.search).get('room')||''}" placeholder="Room code" size="8" style="flex:1"><button data-a="join" class="g">Join</button></div><small>To watch a friend, open Friends.</small>`:'<small>Online rooms are unavailable in this view.</small>'}</div>`;build3d();return}
  me=G.pl.findIndex(p=>p.k==tok);
  if(G.ph==='over')saveFinalStats();
  if(G.down?.[me]||G.ph!=='play'){privateMelds=[];selectedForPlay=[];}
+ if(G.deckError){A.innerHTML='<div class="box"><h1>Card count error</h1><p>The hand contains invalid or missing cards. Please leave or end this game and start a new one with a complete deck.</p><button data-a="cancel-room">'+(room&&isHost?'End game for everyone':room?'Leave game':'End game')+'</button></div>';return}
  if(G.ph=='lobby'){A.innerHTML=`<div class="box"><h1>${room?'Room '+code.toUpperCase():'Choose Opponents'}</h1><small>${room?'Share this website link with ?room=YOURCODE; friends tap Join.':'Choose how many computer opponents you want before starting.'}</small>${G.pl.map(p=>`<div>👤 ${p.name}</div>`).join('')}${isHost&&(!room||grReceived)?`<div>${room?'Total players':'Computer opponents'}: <button class="g" data-a="n-">−</button> <strong>${room?G.n:G.n-1}</strong> <button class="g" data-a="n+">+</button> <small>${room?'(empty seats become bots)':'('+G.n+' players including you)'}</small></div>${room?`<button data-a="spectator-mode" class="g">Spectators: ${allowSpectators?'Allowed':'Off'} (tap to change)</button>`:''}<button data-a="start">Start game</button>` :'<small>Waiting for the host…</small>'}<button data-a="cancel-room" class="g">${room?(isHost?'Cancel room':'Leave room'):'Cancel'}</button></div>`;build3d();return}
  const q=H[G.hn],cur=G.turn==me;if(!(G.hands[me]||[]).includes(sel))sel=null;{const hh=G.hands[me]||[];grp=grp.filter(x=>hh.includes(x));gps=gps.map(g=>g.filter(x=>hh.includes(x))).filter(g=>g.length);if(G.down[me]||G.ph!='play')lm=false;if(!lm){grp=[];gps=[]}}
  if(G.ph==='ready'){
   const readyCount=G.ready.filter(Boolean).length;
-  A.innerHTML=`<div class="bar"><span>Hand ${G.hn}/7</span><button type="button" class="gr-inline-menu" onclick="document.getElementById('gr-game-menu').click()">☰ Game</button><small>${G.hn===7?'run of 6 + two sets of 3 — NO DISCARD':'Arrange your cards before the opening flip'}</small></div>
+  A.innerHTML=`<div class="bar"><span>Hand ${G.hn}/7</span><button type="button" class="gr-inline-menu" onclick="document.getElementById('gr-game-menu').click()">☰ Game</button><small>${G.hn===7?'run of 6 + two sets of 3 — NO DISCARD':'Arrange your cards before the opening flip'}</small>${grDeckInfo()}</div>
 
   <div style="pointer-events:auto;background:#24170fe8;border-radius:10px;padding:7px 10px;margin:4px 8px;text-align:center;font-size:12px">
   <b>${q.q.map(([t,n])=>(t==='s'?'Set':'Run')+' of '+n).join(' + ')}${q.d?' · different suits':''}${G.hn===7?' · NO DISCARD':''}</b>
@@ -974,11 +1037,11 @@ function render(){const A=$('#hud');A.classList.toggle('gr-playing',G?.ph==='pla
  if(G.openingDrawPending&&cur&&!G.drawn)b+=`<button data-a="openingdraw" class="play-selected">DRAW TO START TURN</button>`;
  b+=grMeldButton();
  const inBuyWindow=G.ph==='play'&&G.buyUntil&&Date.now()<G.buyUntil&&G.top!=null;
- const canClaim=inBuyWindow&&!G.open&&cur&&!G.drawn&&!wild(G.top);const canBuy=inBuyWindow&&(G.open||!cur)&&!G.drawn&&!G.down[me]&&me!==G.lastDiscarder&&!wild(G.top);
- const spotlight=inBuyWindow?`<div class="buy-spotlight" popover="manual">${grDiscardFace(G.top)}<div class="buy-info"><b>${G.open?'OPENING CARD':'DISCARDED CARD'}</b><span class="buy-clock" id="buy-clock">${Math.ceil((G.buyUntil-Date.now())/1000)}s</span>${canClaim?'<button data-a="claim">TAKE IT — YOUR PRIORITY</button>':canBuy?'<button data-a="buy">BUY CARD</button>':'<small>Wait for the next turn</small>'}<small>Buying adds this card + one from the deck</small></div></div>`:'';
+ const canClaim=inBuyWindow&&!G.open&&cur&&!G.drawn&&!wild(G.top);const stockForBuy=(G.pn||0)+Math.max(0,(G.discardCount??G.ds?.length??0)-1)>=1&&(G.pn||0)+(G.discardCount??G.ds?.length??0)>=3;const canBuy=inBuyWindow&&stockForBuy&&(G.open||!cur)&&!G.drawn&&!G.down[me]&&me!==G.lastDiscarder&&!wild(G.top);
+ const spotlight=inBuyWindow?`<div class="buy-spotlight" popover="manual">${grDiscardFace(G.top)}<div class="buy-info"><b>${G.open?'OPENING CARD':'DISCARDED CARD'}</b><span class="buy-clock" id="buy-clock">${Math.ceil((G.buyUntil-Date.now())/1000)}s</span>${canClaim?'<button data-a="claim">TAKE IT — YOUR PRIORITY</button>':canBuy?'<button data-a="buy">BUY CARD</button>':!stockForBuy?'<small>Not enough cards to buy</small>':'<small>Wait for the next turn</small>'}<small>Buying adds this card + one from the deck</small></div></div>`:'';
  const privatePreview=privateMelds.length?`<div class="mp2" style="max-height:15vh"><small>Your private cards — only you can see these until Lay Down</small><div class="mg">${privateMelds.map((m,i)=>`<div class="mm"><small>Group ${i+1}</small><div>${m.ids.map(cc).join('')}</div><button data-a="undo-private-${i}" class="g" style="padding:3px 8px">Return to hand</button></div>`).join('')}</div></div>`:'';
  const need=q.q.map(([t,n])=>(t=='s'?'set':'run')+' of '+n).join(' + ')+(q.d?' (diff. suits)':'')+(G.hn===7?' — NO DISCARD':'');
- A.innerHTML=`<div class="bar"><span>Hand ${G.hn}/7</span><button type="button" class="gr-inline-menu" onclick="document.getElementById('gr-game-menu').click()">☰ Game</button><small style="font-weight:400">${need}</small><div class="gr-turn-banner ${cur&&!grConnectionMessage()?'mine':''}" ${G.ph!=='play'?'hidden':''}>${grTurnText()}</div></div>
+ A.innerHTML=`<div class="bar"><span>Hand ${G.hn}/7</span><button type="button" class="gr-inline-menu" onclick="document.getElementById('gr-game-menu').click()">☰ Game</button><small style="font-weight:400">${need}</small>${grDeckInfo()}${grShuffleNotice()}<div class="gr-turn-banner ${cur&&!grConnectionMessage()?'mine':''}" ${G.ph!=='play'?'hidden':''}>${grTurnText()}</div></div>
  <div class="pl">${G.pl.map((p,s)=>`<div class="pc ${G.turn==s&&G.ph=='play'?'t':''}">${AV[p.name]?`<img class="av" src="${AV[p.name]}">`:''}${p.name}${s==me?' (you)':''} · ${G.hands[s].length}🂠 ${G.down[s]?'✓':''} · ${tot(s)}</div>`).join('')}</div>
  <div class="msg">${G.buyUntil&&Date.now()<G.buyUntil?'Buy window — '+Math.ceil((G.buyUntil-Date.now())/1000)+'s remaining':(G.msg||(G.ph=='play'?G.pl[G.turn].name+'’s turn':''))}</div>${b?'<div class="play-row">'+b+'</div>':''}${spotlight}${privatePreview}
  ${G.ph!='play'?`<div class="box gr-round-scores" popover="manual"><h1>${G.ph=='over'?'Final scores':'Hand '+G.hn+' over'}</h1><table><tr><th>Player</th><th>Hand</th><th>Total</th></tr>${G.pl.map((p,s)=>`<tr><td>${p.name}</td><td>${G.sc[s][G.hn-1]}</td><td>${tot(s)}</td></tr>`).join('')}</table>${G.ph=='over'?`<b>Winner: ${G.pl.map((p,s)=>[tot(s),p.name]).sort((a,b)=>a[0]-b[0])[0][1]} 🏆</b><small id="gr-stats-status"></small><button data-a="retry-stats" class="g">Retry saving statistics</button><button data-a="return-living">Return to living room</button><button data-a="play-again" class="g">Play again</button>`:isHost?'<button data-a="next">Next hand</button>':'<small>Waiting for host…</small>'}</div>`:''}`;
@@ -1037,6 +1100,7 @@ function grReceiveState(bound,m){
   // countdown to this device's clock (server time controls the actual rule).
   grRemoteBuyUntil=incoming.buyUntil||0;
   if(grRemoteBuyUntil&&Number.isFinite(d.serverTime))incoming.buyUntil=grRemoteBuyUntil+(Date.now()-d.serverTime);
+  if(incoming.shuffleUntil&&Number.isFinite(d.serverTime))incoming.shuffleUntil+=Date.now()-d.serverTime;
   const handChanged=G?.statsGameId!==incoming.statsGameId||G?.hn!==incoming.hn;
   if(handChanged){pend=null;sel=null;ord=[];privateMelds=[];selectedForPlay=[];staging=[];lm=false;grp=[];gps=[]}
   G=incoming;grCheckpoint();grQueueRender();

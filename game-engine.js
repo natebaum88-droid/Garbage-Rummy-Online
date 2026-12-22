@@ -36,9 +36,40 @@ const cleanName=v=>String(v||'Player').replace(/[<>&"']/g,'').trim().slice(0,24)
 const cleanAvatar=v=>typeof v==='string'&&v.length<=12000&&/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(v)?v:null;
 function createGame(hostKey,onChange){
  let G={ph:'lobby',n:8,pl:[{k:hostKey,name:'Player',avatar:null}],rev:0,turnId:0},P={pile:[],disc:[]},pendingBuy=null,botBuyKey='',botBuyOffers=[];
- const sync=()=>{G.rev++;G.pn=P.pile.length;G.ds=P.disc.slice(-6);G.top=P.disc.length?P.disc[P.disc.length-1]:null;onChange()};
-function pd(){if(!P.pile.length&&P.disc.length>1){const t=P.disc.pop();P.pile=shuf(P.disc);P.disc=[t]}return P.pile.pop()}
-function deal(hn){G.turnId++;botBuyKey='';botBuyOffers=[];const N=G.pl.length,nd=Math.ceil(N/2),d=[];for(let i=0;i<nd*52;i++)d.push(i);shuf(d);
+ const sync=()=>{G.rev++;updateDeckState();onChange()};
+// Each physical card has its own ID: deck number * 52 + suit * 13 + rank offset.
+function stockCanDraw(n=1){return P.pile.length+Math.max(0,P.disc.length-1)>=n}
+function buyStockAvailable(){return P.disc.length>0&&stockCanDraw()&&P.pile.length+P.disc.length>=3}
+// Never recycle the visible top discard. If there is nothing below it, wait.
+function recycleDiscard(){
+ if(P.pile.length||P.disc.length<2)return false;
+ const top=P.disc[P.disc.length-1];
+ P.pile=shuf(P.disc.slice(0,-1));P.disc=[top];
+ G.shuffleCount=(G.shuffleCount||0)+1;G.shuffleUntil=Date.now()+2400;
+ return true;
+}
+function pd(){recycleDiscard();return P.pile.length?P.pile.pop():null}
+function buyCards(h){
+ if(!buyStockAvailable())return false;
+ // Refill before removing the visible discard, so it remains the actual top.
+ recycleDiscard();const top=P.disc.pop(),bonus=pd();h.push(top,bonus);
+ return true;
+}
+function auditDeck(){
+ if(!G.hands||G.ph==='lobby')return;
+ const decks=Math.ceil(G.pl.length/2),total=decks*52;
+ G.deckCount=decks;G.cardTotal=total;
+ const ids=[...P.pile,...P.disc,...G.hands.flat(),...G.melds.flatMap(m=>m.ids)];
+ if(Object.prototype.hasOwnProperty.call(G,'waitingOpeningCard'))ids.push(G.waitingOpeningCard);
+ const invalid=ids.length!==total||ids.some(c=>!Number.isInteger(c)||c<0||c>=total)||new Set(ids).size!==total;
+ if(invalid){G.deckError=true;G.buyUntil=0;pendingBuy=null;G.msg='Card count error. Restart the game to restore a complete deck.';console.error('Garbage Rummy: card inventory check failed',{expected:total,actual:ids.length,unique:new Set(ids).size});}
+}
+function updateDeckState(){
+ auditDeck();
+ if(G.ph==='play'&&!G.deckError)recycleDiscard();
+ G.pn=P.pile.length;G.discardCount=P.disc.length;G.ds=P.disc.slice(-6);G.top=P.disc.length?P.disc[P.disc.length-1]:null;
+}
+function deal(hn){G.turnId++;botBuyKey='';botBuyOffers=[];const N=G.pl.length,nd=Math.ceil(N/2),d=shuf(Array.from({length:nd*52},(_,i)=>i));G.deckCount=nd;G.cardTotal=d.length;G.shuffleCount=0;G.shuffleUntil=0;G.deckError=false;
  G.hands=G.pl.map(()=>d.splice(0,H[hn].n));P.pile=d;let t;for(;;){t=P.pile.pop();if(!wild(t))break;P.pile.splice(Math.floor(Math.random()*(P.pile.length+1)),0,t)}
  P.disc=[];G.waitingOpeningCard=t;G.ready=G.pl.map(p=>!!p.bot);G.melds=[];G.down=G.pl.map(()=>0);G.turn=(hn-1)%N;G.drawn=0;G.open=1;G.buyUntil=0;pendingBuy=null;G.lastDiscarder=-1;G.openBuyer=-1;G.openingDrawPending=0;G.hn=hn;G.ph='ready';G.msg='Arrange your cards, then tap READY. The opening card stays hidden until everyone is ready.';sync()}
 function startGame(){G.statsGameId=crypto.randomUUID();let i=0;while(G.pl.length<G.n){const botName=BN[i%BN.length]||('Bot '+(i+1));G.pl.push({k:'b'+i,name:botName,bot:1});i++} G.sc=G.pl.map(()=>[]);deal(1)}
@@ -46,7 +77,7 @@ function endHand(w){G.pl.forEach((p,s)=>G.sc[s].push(G.hands[s].reduce((a,c)=>a+
 function ev(s,t){G.ev={s,t};G.eid=(G.eid|0)+1}
 function rm(h,c){h.splice(h.indexOf(c),1)}
 function settlePendingBuy(){if(!pendingBuy||!G||G.ph!=='play')return;const req=pendingBuy;if(G.buyUntil!==req.until||G.open||G.drawn){pendingBuy=null;return}if(Date.now()<G.buyUntil)return;pendingBuy=null;act(req.s,{t:'buy',queued:true})}
-function act(s,a){if(!G||s<0)return;
+function act(s,a){if(!G||s<0||G.deckError)return;
  if(G.ph==='ready'){
   if(a.t==='ready'&&G.ready&&!G.ready[s]){
    G.ready[s]=true;
@@ -60,11 +91,18 @@ function act(s,a){if(!G||s<0)return;
   return;
  }
  if(G.ph!=='play')return;const h=G.hands[s],cur=G.turn==s,q=H[G.hn],nm=G.pl[s].name;G.msg='';
- if(a.t=='draw'&&cur&&!G.drawn){if(a.f==='d'&&!P.disc.length||a.f!=='d'&&!stockCanDraw()){G.msg='Draw pile empty — take an available discard.';sync();return}if(G.openingDrawPending&&a.f==='d'){G.msg='Opening purchase is a bonus. Draw a new card from the deck to start your turn';sync();return}if(G.open&&a.f==='d'){G.msg='Opening card must be bought; no player has priority';sync();return}if(!G.open&&G.buyUntil&&Date.now()<G.buyUntil&&a.f!=='d'){G.msg='You have first choice of the discard for 4 seconds';sync();return;}if(a.f==='d'&&P.disc.length){h.push(P.disc.pop());if(G.open)h.push(pd());G.msg=nm+(G.open?' bought the opening card!':' claimed the discard first!')}else h.push(pd());G.buyUntil=0;G.drawn=1;G.open=0;G.openingDrawPending=0;pendingBuy=null;botBuyOffers=[];ev(s,'draw')}
+ if(a.t=='draw'&&cur&&!G.drawn){
+  if(G.openingDrawPending&&a.f==='d'){G.msg='Opening purchase is a bonus. Draw a new card from the deck to start your turn';sync();return}
+  if(G.open&&a.f==='d'){G.msg='Opening card must be bought; no player has priority';sync();return}
+  if(!G.open&&G.buyUntil&&Date.now()<G.buyUntil&&a.f!=='d'){G.msg='You have first choice of the discard for 4 seconds';sync();return}
+  if(a.f==='d'&&!P.disc.length||a.f!=='d'&&!stockCanDraw()){G.msg='Draw pile empty — take an available discard.';sync();return}
+  if(a.f==='d'){h.push(P.disc.pop());G.msg=nm+' claimed the discard first!'}else h.push(pd());
+  G.buyUntil=0;G.drawn=1;G.open=0;G.openingDrawPending=0;pendingBuy=null;botBuyOffers=[];ev(s,'draw')
+ }
  else if(a.t=='buy'&&buyStockAvailable()&&!G.drawn&&!G.down[s]&&P.disc.length&&!wild(P.disc[P.disc.length-1])&&s!==G.lastDiscarder&&G.buyUntil){
-   if(G.open){if(Date.now()<G.buyUntil){h.push(P.disc.pop(),pd());G.open=0;G.openBuyer=s;G.openingDrawPending=1;G.buyUntil=0;pendingBuy=null;botBuyOffers=[];G.msg=nm+' bought the opening card plus a bonus card. '+G.pl[G.turn].name+' must still draw from the deck to start the turn!';ev(s,'buy')}}
+   if(G.open){if(Date.now()<G.buyUntil){buyCards(h);G.open=0;G.openBuyer=s;G.openingDrawPending=1;G.buyUntil=0;pendingBuy=null;botBuyOffers=[];G.msg=nm+' bought the opening card plus a bonus card. '+G.pl[G.turn].name+' must still draw from the deck to start the turn!';ev(s,'buy')}}
    else if(!cur){if(Date.now()<G.buyUntil&&!a.queued){if(!pendingBuy)pendingBuy={s,until:G.buyUntil};G.msg=G.pl[pendingBuy.s].name+' requested the discard — waiting for turn player';}
-     else if(Date.now()>=G.buyUntil&&(!pendingBuy||pendingBuy.s===s)){h.push(P.disc.pop(),pd());G.buyUntil=0;pendingBuy=null;botBuyOffers=[];G.msg=nm+' bought the discard!';ev(s,'buy')}}
+     else if(Date.now()>=G.buyUntil&&(!pendingBuy||pendingBuy.s===s)){buyCards(h);G.buyUntil=0;pendingBuy=null;botBuyOffers=[];G.msg=nm+' bought the discard!';ev(s,'buy')}}
  }
  else if(a.t=='lay'&&cur&&G.drawn&&!G.down[s]){const sol=a.g?buildMelds(a.g,h,q):solve(h,q.q,q.d);if(!sol)G.msg=a.g?'Those groups don’t make the required combinations':nm+' can’t lay down yet';else{
    let rest=h.filter(x=>!sol.some(m=>m.ids.includes(x))),ms=[...G.melds,...sol.map(m=>({...m,o:s}))],ok=true;
@@ -100,7 +138,7 @@ function buyDeficit(hand,q){
  return Math.max(0,(states[0]?.missing??99)-w);
 }
 function botBuyTick(){
- if(!G||G.ph!=='play'||G.drawn||!P.disc.length)return;
+ if(!G||G.ph!=='play'||G.deckError||G.drawn||!buyStockAvailable())return;
  const t=P.disc[P.disc.length-1], now=Date.now(), q=H[G.hn];
  if(wild(t)||!G.buyUntil)return;
  const key=[G.hn,G.turn,G.lastDiscarder,G.buyUntil,t,G.open].join(':');
@@ -135,8 +173,6 @@ function botBuyTick(){
   delete safe.waitingOpeningCard;return safe;
  }
  function publicState(){return {ph:G.ph,hn:G.hn,turn:G.turn,pn:G.pn,top:G.top,players:G.pl.map((p,i)=>({key:p.bot?null:p.k,name:p.name,avatar:p.avatar,bot:p.bot,count:G.hands?.[i]?.length||0,score:G.sc?.[i]?.reduce((a,b)=>a+b,0)||0,last:G.sc?.[i]?.[G.hn-1]||0,ready:G.ready?.[i],down:G.down?.[i]})),melds:(G.melds||[]).map(m=>({o:m.o,ids:m.ids})),winner:['end','over'].includes(G.ph)?G.w:null}}
- function stockCanDraw(n=1){return P.pile.length+Math.max(0,P.disc.length-1)>=n}
- function buyStockAvailable(){return P.pile.length+Math.max(0,P.disc.length-2)>0}
  // The current hand and turn token protect against delayed packets; the
  // discard token still permits simultaneous ready/buy requests on one card.
  function action(key,a){
@@ -148,6 +184,7 @@ function botBuyTick(){
    if(a.t==='next'&&G.ph==='end'&&a.hn===G.hn&&a.gameId===G.statsGameId){deal(G.hn+1);return null}
    return 'The game has moved on. Try again.';
   }
+  if(G.deckError)return 'Card count error. Restart the game to restore a complete deck.';
   if(a.gameId!==G.statsGameId||a.hn!==G.hn)return 'The hand has changed. Your game is synchronized.';
   if(a.t==='ready'){if(G.ph==='ready'){act(i,a);return null}return 'The ready phase has ended.'}
   if(G.ph!=='play'||a.turnId!==G.turnId)return 'The turn has changed. Your game is synchronized.';
@@ -169,7 +206,7 @@ function botBuyTick(){
   act(i,a);return null;
  }
  let lastBot=0;
- function tick(){if(G.ph!=='play')return;settlePendingBuy();botBuyTick();const now=Date.now();if(G.ph==='play'&&G.pl[G.turn]?.bot&&now-lastBot>=1300){lastBot=now;bot()}}
+ function tick(){if(G.ph!=='play'||G.deckError)return;settlePendingBuy();botBuyTick();const now=Date.now();if(G.ph==='play'&&G.pl[G.turn]?.bot&&now-lastBot>=1300){lastBot=now;bot()}}
  return {join,promote,snapshot,publicState,action,tick,seat,get keys(){return G.pl.filter(p=>!p.bot).map(p=>p.k)},get phase(){return G.ph}};
 }
 module.exports={createGame,H};

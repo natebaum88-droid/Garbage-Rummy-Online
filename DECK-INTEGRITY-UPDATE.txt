@@ -1,0 +1,70 @@
+GARBAGE RUMMY — Exact Deck Inventory and Discard Recycling (1.1.2)
+
+This full package builds on the previous Room Cancel Fix. The existing
+multiplayer synchronization, card art, discard preview, melds, chat,
+voice and room cancellation code remain intact.
+
+DECK RULES
+Players     52-card decks     Physical cards
+4           2                 104
+5–6         3                 156
+7–8         4                 208
+9–10        5                 260
+11–12       6                 312
+13–14       7                 364
+15–16       8                 416
+The last two rows extend the established one-deck-per-two-players
+pattern to the game's existing maximum of 16 players. Every hand starts
+with a fresh shuffle of exactly these cards. Aces are high, 2s are wild,
+and the two Joker illustrations remain out of play.
+
+Each physical card has an ID. The game audits the entire inventory after
+every action: draw pile, discard pile, all hands, laid melds and the
+hidden opening card. IDs must be unique, complete and within the number
+of decks for that hand. Multiple copies of a face are intentional: four
+players have exactly two copies of each rank-and-suit combination. A
+discarded card can return after a shuffle or after being taken and
+discarded again. No artificial limits on legitimate random sequences
+are imposed.
+
+Once the draw pile is empty, the game shows "Shuffling discard pile"
+in the hand header for about 2.4 seconds, immediately refills the draw
+pile with the shuffled discards BELOW the current top card, and
+continues without changing whose turn it is. If no older cards are
+available, the visible top remains available under the normal rules.
+The draw pile shows EMPTY instead of a fake stack. Purchases cannot
+consume the only remaining cards if this would strand the current
+player with no draw or discard to take. No cards are invented.
+The hand header displays the number of decks, total cards and cards
+currently in the draw pile.
+
+The solo engine previously could attempt to draw undefined when the
+stock was exhausted. Both engines now guard those actions. A corrupted
+legacy saved hand is stopped with a clear instruction to end the game
+and start a new one, rather than allowing phantom cards.
+
+DEPLOY
+1. Finish or end all active games before updating; a Render restart
+   ends active online rooms.
+2. Extract the archive. If the prior Room Cancel Fix is already
+   installed, replace index.html, game-engine.js and package.json in
+   the existing GitHub repository root. Otherwise upload the full
+   contents of this ZIP to the existing repository root.
+3. Commit the change and wait for Render to show a successful live
+   deployment.
+4. Have all players fully close and reopen the game. Start a new game;
+   verify the count shown at the top and continue through a reshuffle.
+
+No additional npm dependency or database migration is required.
+The live Render instance and physical mobile phones have not been
+tested in this update.
+
+TESTING
+All seven automated test suites passed, including real local
+four-client WebSocket synchronization/recovery, room cancellation,
+spectating and game rules. The new inventory test covered 182 deals,
+41,860 draws/discards, 204 natural reshuffles plus forced exhaustion,
+opening/ready accounting, meld transfers, low-stock buying, frozen
+invalid inventories and all 52 face combinations. All inline game
+scripts passed syntax checks, and all 52 card images were visually
+checked for matching ranks and suits.
