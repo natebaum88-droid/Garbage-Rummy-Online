@@ -217,6 +217,7 @@ types['/comms.js']='application/javascript';
 types['/spectator.js']='application/javascript';
 types['/account.js']='application/javascript';
 types['/social.js']='application/javascript';
+types['/tutorial.js']='application/javascript';types['/tutorial-ui.js']='application/javascript';types['/tutorial.css']='text/css; charset=utf-8';
 types['/livingroom.png']='image/png';types['/house.js']='application/javascript';
 const server=http.createServer((req,res)=>{
  const pathname=new URL(req.url,'http://localhost').pathname;
