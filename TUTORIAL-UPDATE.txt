@@ -1,50 +1,27 @@
-GARBAGE RUMMY • GUIDED TUTORIAL UPDATE (v1.1.3)
+GARBAGE RUMMY 1.1.7
+Original Jokers at the regular table
 
-WHAT CHANGED
-• Replaces only the Livingroom's Look ahead button with Tutorial. The actual
-  Game Room camera controls are unchanged.
-• An isolated, four-seat teaching game uses three preset bots, two full
-  52-card decks, the existing custom card art and original male/female Jokers.
-  The tutorial does not write game records, stats, account data, or live room state.
-• All seven hands are taught through 85 paced, hands-on steps. Cards are
-  selected, staged privately with Play, laid down publicly, added to groups,
-  and discarded. Incorrect moves get kind feedback; Hint selects needed cards.
-• Hand 1: ready, opening-card buy + one bonus, required normal draw, sets.
-• Hand 2: run + set, normal purchase request, four-second priority countdown,
-  extra purchased card, Take It, extending a run.
-• Hand 3: two different-suit runs, bot priority, a normal discard and turn
-  rotation before getting another chance.
-• Hand 4: sets of 4 and 5, a bot lays down, add a card to the bot's set.
-• Hand 5: seven-card run and set, wild 2 as a missing rank, low or high extension.
-• Hand 6: three groups, different suits, ace high, scoring and shuffle explanation.
-• Hand 7: lay down all thirteen cards with NO final discard. Show scores and finish.
-• The guided tutorial intentionally waits for actions and offers only the
-  intended scripted moves. Normal games retain the usual four-second rules.
-• Text or Spoken controls. Spoken mode leaves text visible for accessibility.
-  Male Joker uses a warmer, lower, playful voice; female Joker uses a gentle,
-  brighter voice. The app chooses available English voices and varies pitch/rate.
-  Replay repeats the current instruction. Voice availability and timbre depend
-  on installed browser/device voices. If speech isn't supported, text still works.
-• Quit Tutorial is always available, with confirmation. It returns to the
-  Livingroom. Tutorial progress is not retained after quitting.
+Choose Tutorial in the living room. Follow the instructions in the regular
+game message area. The two original Jokers stand beyond the table. Drag on
+the room to look around. Face table brings you back to the action.
 
-INSTALL / UPDATE
-Deploy all files in this ZIP to the existing game's GitHub repository root,
-then let Render redeploy. Refresh or reopen the installed mobile web app.
-No database changes, extra environment variables, or paid services are needed.
-New files: tutorial.js, tutorial-ui.js, tutorial.css, test-tutorial.cjs,
-test-tutorial-ui.cjs, TUTORIAL-UPDATE.txt.
-Changed files: index.html, house.js, server.js, package.json.
-The deck-integrity update and all previous assets are included.
+Open Game to hear the directions, select the suggested cards with Hint,
+resume, or quit the tutorial. Spoken directions use the browser's available
+English voices. Text remains visible. The active Joker moves gently when
+the device allows motion.
 
-VALIDATION
-• The seven-hand deterministic model tested with both high/low wild extension
-  choices, actual game-engine meld validation and 104 unique cards throughout.
-• Mocked UI tests exercise Livingroom integration, lesson buttons, the
-  four-second buy delay, both Joker narration personas, quit, cancel, restart
-  and completion. Existing game-engine, spectator and deck integrity tests pass.
-• The executable browser and WebSocket dependency are missing in the test
-  environment, so a real mobile-browser/audio and multiplayer end-to-end run
-  could not be performed. Test the updated game on Android/iPhone after deploying.
+The seven hands use preset deals and bot turns with two standard decks.
+The Jokers are guides only. Practice waits for you to choose Buy Card or
+Take It when the lesson needs that choice. It pauses during the Game menu.
+Try the regular Play, Lay Down, Melds, and Discard controls. On the last
+hand, lay down everything without a final discard.
 
-SUPERSEDED by IN-ROOM-TUTORIAL-UPDATE.txt (v1.1.4): the practice now uses the existing Game Room rather than the standalone overlay.
+The tutorial runs the regular game screen in a separate practice session.
+Practice scores are separate from your account and live matches.
+
+Installation
+Deploy the full package together, including server.js, index.html, house.js,
+tutorial.js, tutorial-stage.js, tutorial-ui.js, tutorial.css and the original
+tutorial-jokers.png. The server provides the /practice page. Keep the existing
+hosting settings and account data. No new database migration is needed for
+this update. Refresh the app after the new deployment completes.

@@ -225,6 +225,17 @@ const server=http.createServer((req,res)=>{
  if(pathname==='/api/ice'){let iceServers=[{urls:'stun:stun.l.google.com:19302'}];try{if(process.env.TURN_URL&&process.env.TURN_SECRET){const username=Math.floor(Date.now()/1000+3600)+':rummy';iceServers.push({urls:process.env.TURN_URL.split(','),username,credential:crypto.createHmac('sha1',process.env.TURN_SECRET).update(username).digest('base64')})}}catch{};res.writeHead(200,{'Content-Type':'application/json','Cache-Control':'no-store'});return res.end(JSON.stringify({iceServers}))}
  if(pathname==='/api/account-reminder'){void requestAccountReminder(req,res).catch(()=>{if(!res.headersSent)res.writeHead(500);res.end()});return}
  if(pathname==='/api/social'){socialQueue=socialQueue.then(()=>social(req,res)).catch(console.error);return}
+ // Instantiate the same game document without a second account, lobby,
+ // multiplayer connection, saved-game restore or voice chat session.
+ if(pathname==='/practice'){
+  return fs.readFile(path.join(__dirname,'index.html'),'utf8',(err,html)=>{
+   if(err){res.writeHead(500);return res.end('Game unavailable')}
+   const page=html.replace(/<script src="[^"]+"><\/script>/g,tag=>
+     /src="(?:\/tutorial(?:-ui|-stage)?\.js\?|https:\/\/cdnjs\.cloudflare\.com\/ajax\/libs\/three\.js\/)/.test(tag)?tag:'')
+     .replace('<head>','<head><script>window.grPracticePage=true</script>');
+   res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','X-Frame-Options':'SAMEORIGIN'});res.end(page)
+  })
+ }
  const file=pathname==='/'?'index.html':pathname.slice(1);
  if(!Object.hasOwn(types,pathname)){res.writeHead(404);return res.end('Not found')}
  fs.readFile(path.join(__dirname,file),(err,data)=>{if(err){res.writeHead(404);return res.end('Not found')};res.writeHead(200,{'Content-Type':types[pathname],'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'});res.end(data)});

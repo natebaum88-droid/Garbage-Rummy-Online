@@ -1,15 +1,33 @@
-/* In-room tutorial coaching HUD; physical cards and guides live in the game scene. */
+// Use one instance of the regular game in a separate document. Practice never
+// takes over a live seat, changes recovery data or calls the score service.
 (()=>{
 'use strict';
-const T=window.GRTutorial;if(!T)return;
-let lesson=null,overlay=null,mode='text',timer=null,waitStart=null,waitRemaining=4,voiceVersion=0,selectedVoice=null,busy=false,collapsed=false,wildChoice=false;
-const S=()=>lesson.state, step=()=>lesson.current(), $t=s=>overlay?.querySelector(s);
-const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const rankName=r=>({11:'jack',12:'queen',13:'king',14:'ace'}[r]||r);
-const suitName=s=>['spades','hearts','diamonds','clubs'][s];
+if(!window.grPracticePage){
+ window.grClosePractice=()=>{
+  window.grPracticeChild?.remove();window.grPracticeChild=null;
+  window.grShowLivingRoom?.();
+ };
+ window.grOpenTutorial=()=>{
+  if(window.grPracticeChild)return;
+  const frame=document.createElement('iframe');
+  frame.id='gr-practice';frame.title='Garbage Rummy tutorial';frame.src='/practice';
+  frame.onload=()=>{
+   if(frame===window.grPracticeChild&&!frame.contentWindow?.grLesson){
+    window.grClosePractice();alert('The tutorial could not load. Please check your connection and try again.');
+   }
+  };
+  window.grPracticeChild=frame;document.body.append(frame);
+ };
+ return;
+}
+document.addEventListener('DOMContentLoaded',()=>{
+const T=window.GRTutorial,lesson=T.create({H,buildMelds,tryAdd});
+const S=()=>lesson.state,step=()=>lesson.current(),kind=()=>step().kind;
+let timer,deadline=0,paused=false,remaining=0,closed=false,voiceVersion=0,voice=false;
+try{voice=localStorage.getItem('gr-tutorial-voice')==='voice'}catch{}
 const spoken=t=>t.replace(/(10|[2-9JQKA])([♠♥♦♣])/g,(_,r,s)=>({J:'jack',Q:'queen',K:'king',A:'ace'}[r]||r)+' of '+({'♠':'spades','♥':'hearts','♦':'diamonds','♣':'clubs'}[s])).replace(/\bONE\b/g,'one').replace(/\bEVERY\b/g,'every');
 const voiceOK=()=>!!(window.speechSynthesis&&window.SpeechSynthesisUtterance);
-function cancelSpeech(){voiceVersion++;window.grTutorialStage?.speaking(null,false);if(voiceOK())try{speechSynthesis.cancel()}catch{}}
+function cancelSpeech(){voiceVersion++;if(voiceOK())try{speechSynthesis.cancel()}catch{}}
 function voiceFor(who){
  const voices=speechSynthesis.getVoices().filter(v=>/^en[-_]/i.test(v.lang)||v.lang==='en');
  const native=voices.filter(v=>/^en[-_]US$/i.test(v.lang));const pool=native.length?native:voices;
@@ -19,99 +37,155 @@ function voiceFor(who){
  return candidates.find(v=>v.localService)||candidates[0]||pool.find(v=>!v.default)||pool[0]||null;
 }
 function speak(){
- if(!overlay||!voiceOK()){if(overlay)$t('.grt-voice-note').textContent='Spoken words are not available on this device. You can still read every lesson.';return}
- cancelSpeech();const version=voiceVersion, current=step(),u=new SpeechSynthesisUtterance(spoken(current.text));
- selectedVoice=voiceFor(current.speaker);if(selectedVoice){u.voice=selectedVoice;u.lang=selectedVoice.lang}else u.lang='en-US';
- // His warm, playful low register and her gentle, lively higher register
- // stay distinct even on phones that supply just one English voice.
- u.pitch=current.speaker==='male'?.82:1.18;u.rate=current.speaker==='male'?.91:.93;u.volume=1;
- u.onstart=()=>window.grTutorialStage?.speaking(current.speaker,true);u.onend=()=>{if(version===voiceVersion)window.grTutorialStage?.speaking(current.speaker,false)};u.onerror=e=>{if(version===voiceVersion&&overlay&&e.error!=='interrupted'&&e.error!=='canceled')$t('.grt-voice-note').textContent='Voice could not play. Tap Replay or read the instruction.'};
- try{speechSynthesis.speak(u)}catch{$t('.grt-voice-note').textContent='Voice is unavailable. Read the instruction.'}
+ cancelSpeech();if(!voiceOK())return;
+ const st=step(),v=voiceVersion,u=new SpeechSynthesisUtterance(spoken(st.text));
+ const choice=voiceFor(st.speaker);if(choice)u.voice=choice;
+ u.lang=choice?.lang||'en-US';u.pitch=st.speaker==='male'?.82:1.18;u.rate=.95;
+ const fail=()=>{if(v===voiceVersion&&!closed){voice=false;S().feedback='Voice unavailable on this device.';caption()}};
+ u.onerror=fail;try{speechSynthesis.speak(u)}catch{fail()}
 }
-function setMode(m){
- mode=m;try{localStorage.setItem('gr-tutorial-voice',m)}catch{}
- render(false);if(mode==='voice')speak();else cancelSpeech();
+function close(){
+ closed=true;clearTimeout(timer);cancelSpeech();
+ if(parent!==window&&parent.grClosePractice)parent.grClosePractice();else location.replace('/');
 }
-function button(a,label,opts='',extra=''){return '<button type="button" class="grt-btn '+opts+'" data-grt="'+a+'" '+extra+'>'+esc(label)+'</button>'}
-function controls(){
- const st=step(),s=S(),k=st.kind,disabled=busy?'disabled':'';
- if(s.done)return '';
- if(k==='ready')return button('ready','Ready','primary');
- if(k==='opening-buy'||k==='queue-buy')return button('buy','Buy It','primary');
- if(k==='opening-pass')return button('pass','Pass','primary');
- if(k==='buy-wait')return button('settle',waitRemaining?'Waiting: '+waitRemaining+'s':'Collect cards','primary','id="grt-settle" '+(waitRemaining?'disabled':''));
- if(k==='bot')return button('watch',busy?'Playing…':'Watch '+T.NAMES[st.bot.s],'primary',disabled);
- if(k==='draw')return button('draw','Draw','primary');
- if(k==='take')return button('take','Take It','primary');
- if(k==='group')return button('hint','Hint','secondary')+button('clear','Clear','secondary')+button('play','Play ('+s.selected.length+'/'+st.target.length+')','primary');
- if(k==='lay')return button('lay','Lay Down','primary');
- if(k==='add')return button('hint','Hint','secondary')+(wildChoice?button('low','Low end','primary')+button('high','High end','primary'):button('add','Add to group','primary'));
- if(k==='discard')return button('hint','Hint','secondary')+button('discard','Discard','primary');
- return '';
+window.addEventListener('pagehide',()=>{clearTimeout(timer);cancelSpeech()});
+function selection(){
+ selectedForPlay=S().selected.slice();sel=selectedForPlay.at(-1)??null;
 }
-function scorePanel(){
- const s=S();
- if(s.done)return '<section class="grt-score"><h2>All 7 hands complete!</h2><p>You learned to play Garbage Rummy. Well done!</p>'+button('return','Back to Livingroom','primary')+'</section>';
- if(step().kind!=='score')return '';
- return '<section class="grt-score"><h2>Hand '+s.hn+' scores</h2><table><thead><tr><th>Player</th><th>Hand</th><th>Total</th></tr></thead><tbody>'+T.NAMES.map((n,i)=>'<tr><td>'+esc(n)+'</td><td>'+s.scores[i].at(-1)+'</td><td>'+s.scores[i].reduce((a,b)=>a+b,0)+'</td></tr>').join('')+'</tbody></table><p>Lowest score wins. 3–9: 5 · 10–K: 10 · A: 15 · 2: 20</p>'+(s.hn===6?'<p>When the deck runs out, all discards except the top card are shuffled back into the deck.</p>':'')+button('next',s.hn===7?'Finish tutorial':'Next hand','primary')+'</section>';
+function caption(){
+ const hud=document.getElementById('hud'),k=kind(),s=S();
+ hud.dataset.lesson=k;
+ const scores=hud.querySelector('.gr-round-scores');
+ let line=hud.querySelector(k==='ready'?'.bar small':'.msg');
+ if(scores){
+  scores.querySelectorAll('#gr-stats-status,[data-a="retry-stats"],[data-a="play-again"]').forEach(el=>el.remove());
+  line=scores.querySelector('.gr-joker-line')||document.createElement('small');
+  scores.querySelector('table').after(line);
+ }
+ if(line){
+  line.classList.add('gr-joker-line');
+  line.textContent=(s.feedback?s.feedback+' ':'')+step().text;
+  line.onclick=()=>{if(voice)speak();else menu()};
+ }
+ const preview=hud.querySelector('.mp2');
+ if(preview)preview.querySelectorAll('.mm').forEach((el,i)=>{
+  el.querySelector('small').textContent=s.private[i].map(T.face).join(' ');
+ });
+ const buy=hud.querySelector('.buy-spotlight');
+ if(buy){
+  if(k==='opening-pass'||k==='buy-wait')buy.querySelector('button')?.remove();
+  clock();
+ }
 }
-function render(announce=false,sceneUpdate=true){
- if(!overlay)return;
- const s=S(),st=step(),k=st.kind;
- const speaker=st.speaker==='male'?'Joker (he)':'Joker (she)';
- overlay.innerHTML='<header class="grt-top"><div class="grt-head"><b>Tutorial · Hand '+s.hn+'/7</b><span class="grt-requirement">'+esc(s.cfg.req)+'</span>'+button('quit','Quit','quit')+'</div>'+
- '<div class="grt-tools">'+button('guides','Jokers','small','aria-label="Look at Jokers"')+button('table','Face table','small')+'<div class="grt-mode" role="group" aria-label="Narration">'+button('text','Text','small','aria-pressed="'+(mode==='text')+'"')+button('voice','Spoken','small','aria-pressed="'+(mode==='voice')+'"')+'</div>'+button('replay','↻','small','aria-label="Replay speech"')+button('collapse',collapsed?'Show':'Hide','small','aria-label="'+(collapsed?'Show lesson':'Hide lesson')+'"')+'</div>'+
- (!collapsed?'<section class="grt-dialogue"><div class="grt-coach-top"><b>'+speaker+'</b><span>Step '+(s.index+1)+'/'+s.steps.length+'</span></div><p aria-live="polite">'+esc(st.text)+'</p><small class="grt-voice-note">'+(!voiceOK()?'Spoken words unavailable on this device.':'')+'</small></section>':'<small class="grt-voice-note"></small>')+'</header>'+
- '<section class="grt-labels" aria-hidden="true"></section>'+scorePanel()+
- '<footer class="grt-footer"><div class="grt-turnline"><b>'+ (s.done?'Practice complete':k==='ready'?'Ready to play':k==='score'?'Hand complete':s.turn===0?'YOUR TURN':T.NAMES[s.turn]+'’s turn')+'</b><span>'+s.stock.length+' in deck · '+s.hands[0].length+' in hand</span></div><div class="grt-feedback" role="status">'+esc(s.feedback||'')+'</div><div class="grt-actions">'+controls()+'</div></footer>';
- window.grTutorialStage?.update(s,st,overlay,sceneUpdate);
- if(announce&&mode==='voice')speak();
+function clock(){
+ const el=document.getElementById('buy-clock');
+ if(el)el.textContent=kind()==='opening-pass'||kind()==='buy-wait'?Math.max(1,Math.ceil((paused?remaining:deadline-performance.now())/1000))+'s':'Practice';
 }
-function clearTimer(){if(timer)clearInterval(timer);timer=null;waitStart=null;waitRemaining=4}
-function startWait(){
- clearTimer();waitStart=performance.now();waitRemaining=4;
- timer=setInterval(()=>{if(!overlay||step().kind!=='buy-wait'){clearTimer();return}
-  waitRemaining=Math.max(0,Math.ceil(4-(performance.now()-waitStart)/1000));const b=$t('#grt-settle');if(b){b.disabled=waitRemaining>0;b.textContent=waitRemaining?'Waiting: '+waitRemaining+'s':'Collect cards'}if(!waitRemaining){clearInterval(timer);timer=null}
- },100)
+const auto={'opening-pass':'pass','buy-wait':'settle',bot:'watch'};
+function schedule(ms){
+ clearTimeout(timer);deadline=0;
+ const action=auto[kind()];if(!action||closed||paused)return;
+ const delay=ms??(kind()==='bot'?3000:4000);
+ deadline=performance.now()+delay;
+ const advance=()=>{
+  if(paused||closed)return;
+  if(voice&&window.speechSynthesis?.speaking&&performance.now()-deadline<7000){timer=setTimeout(advance,150);return}
+  act(action);
+ };
+ timer=setTimeout(advance,delay);clock();
 }
-function close(ask){
- if(ask&&!S().done&&!window.confirm('Quit the tutorial? You can start over from Hand 1 later.'))return;
- clearTimer();cancelSpeech();window.grTutorialStage?.close();overlay?.remove();overlay=null;lesson=null;busy=false;document.body.classList.remove('gr-tutorial-active');window.grShowLivingRoom?.();
+setInterval(clock,200);
+function syncTable(){
+ const s=S(),k=kind();
+ if(!G||G.hn!==s.hn)ord=[];
+ me=0;isHost=true;pend=null;showM=false;focusM=null;
+ const pl=T.NAMES.map((n,i)=>({name:i?n:(localStorage.getItem('gr-social-name')||'Player').replace(/[<>&"']/g,'').slice(0,16),k:i?'lesson'+i:tok,bot:!!i}));
+ G={ph:k==='ready'?'ready':k==='score'?(s.hn===7?'over':'between'):'play',
+ hn:s.hn,n:4,pl,ready:[false,true,true,true],sc:s.scores,hands:s.hands,
+ down:pl.map((_,i)=>s.melds.some(m=>m.owner===i)),melds:s.melds.map(m=>({...m,o:m.owner})),
+ pn:s.stock.length+Number(s.opening!==null),top:s.discard.at(-1)??null,ds:s.discard,
+ discardCount:s.discard.length,turn:s.turn,drawn:s.drawn,open:k.startsWith('opening-'),
+ openingDrawPending:s.openingBought&&k==='draw',lastDiscarder:-1,deckCount:2,buyUntil:0,msg:''};
+ privateMelds=s.private.map(ids=>({ids}));selection();
+ render();schedule();if(voice)speak();
 }
-function perform(action,payload){
- if(!overlay||busy)return;
- if(action==='settle'&&waitRemaining>0)return;
- const before=S().index,oldHand=S().hn,oldDone=S().done;
- if(action==='add'&&step().kind==='add'&&step().wild&&S().selected[0]===step().card&&payload?.meld===step().meld&&!payload.direction){wildChoice=true;render(false,false);return}
- if(action==='watch'&&step().kind==='bot'&&window.grTutorialStage){busy=true;render(false,false);window.grTutorialStage.bot(step().bot,()=>{if(!overlay)return;busy=false;apply(action,payload,before,oldHand,oldDone)});return}
- apply(action,payload,before,oldHand,oldDone)
+function act(type,data){
+ if(closed||paused)return false;
+ const old=step(),ok=lesson.action(type,data);
+ if(ok&&step()!==old)syncTable();
+ else{selection();render()}
+ return ok;
 }
-function apply(action,payload,before,oldHand,oldDone){
- if(!overlay)return;
- const oldTop=S().discard.at(-1),oldKind=step().kind;
- lesson.action(action,payload);
- const change=before!==S().index||oldHand!==S().hn||oldDone!==S().done;
- if(change){wildChoice=false;if(step().kind==='buy-wait')startWait();else if(waitStart!==null)clearTimer()}
- render(change,true);
- if(change&&['draw','take','buy','settle','discard'].includes(action))window.grTutorialStage?.move(action,oldTop,oldKind);
+function select(id){
+ if(paused||pend)return;
+ lesson.action('select',id);selection();
 }
-function handle(e){
- const b=e.target.closest('[data-grt]');if(!b||b.disabled)return;const a=b.dataset.grt;
- if(a==='quit')return close(true);if(a==='return')return close(false);
- if(a==='text'||a==='voice')return setMode(a);if(a==='replay')return speak();
- if(a==='guides'||a==='table')return window.grTutorialStage?.look(a);
- if(a==='collapse'){collapsed=!collapsed;return render(false,false)}
- if(a==='low'||a==='high')return perform('add',{meld:step().meld,direction:a==='low'?'d':'u'});
- if(a==='add')return perform('add',{meld:step().meld});
- perform(a)
+function add(m){
+ if(pend||paused)return;
+ if(sel!=null&&S().selected[0]!==sel)lesson.action('select',sel);
+ if(step().wild&&step().card===sel&&step().meld===m){
+  pend={kind:'end',i:sel,m};showM=false;focusM=null;render();return;
+ }
+ act('add',{meld:m});
 }
-window.grOpenTutorial=()=>{
- if(overlay)return;
- if(!window.grTutorialStage||!window.grEnterTutorialRoom){alert('The game room could not load. Refresh the game and try again.');return}
- lesson=T.create({H,buildMelds,tryAdd});lesson.start();busy=false;collapsed=false;wildChoice=false;
- try{mode=localStorage.getItem('gr-tutorial-voice')==='voice'?'voice':'text'}catch{mode='text'}if(!voiceOK())mode='text';
- overlay=document.createElement('section');overlay.className='grt-overlay';overlay.setAttribute('aria-label','Garbage Rummy Tutorial');
- document.body.append(overlay);overlay.addEventListener('click',handle);document.body.classList.add('gr-tutorial-active');
- window.grEnterTutorialRoom();window.grTutorialStage.open(perform);render(true);
-};
+function send(a){
+ if(a.t==='draw')return act(a.f==='d'?'take':'draw');
+ if(a.t==='disc'){
+  if(S().selected[0]!==a.i)lesson.action('select',a.i);
+  return act('discard');
+ }
+ if(a.t==='add')return act('add',{meld:a.m,direction:a.d});
+ return act(a.t);
+}
+function click(e){
+ if(paused)return true;
+ const a=e.target.closest('[data-a]')?.dataset.a;
+ if(!a)return false;
+ if(a==='return-living'){close();return true}
+ if(a.startsWith('undo-private-')){
+  const i=Number(a.split('-').at(-1)),s=S();
+  if(s.private[i]){
+   s.private.length=i;s.index=s.steps.findIndex(x=>x.kind==='group'&&x.index===i);
+   lesson.action('clear');syncTable();
+  }
+  return true;
+ }
+ const map={playselected:'play',confirmdown:'lay',disc:'discard',next:'next'};
+ if(map[a]){act(map[a]);return true}
+ return false;
+}
+function menu(){
+ if(paused)return;
+ paused=true;remaining=Math.max(0,deadline-performance.now());clearTimeout(timer);cancelSpeech();
+ const panel=document.createElement('div');panel.id='gr-menu-popup';panel.className='gr-coach-menu';
+ panel.setAttribute('popover','manual');document.body.append(panel);
+ const resume=()=>{panel.remove();paused=false;schedule(remaining)};
+ function button(label,fn){
+  const b=document.createElement('button');b.textContent=label;
+  b.onclick=e=>{e.stopPropagation();resume();fn?.()};panel.append(b);
+ }
+ const note=document.createElement('small');note.textContent='Joker tutorial · Hand '+S().hn+' of 7';panel.append(note);
+ if(voiceOK()){
+  button(voice?'Text only':'Read aloud',()=>{
+   voice=!voice;try{localStorage.setItem('gr-tutorial-voice',voice?'voice':'text')}catch{}
+   if(voice)speak();
+  });
+  button('Replay instruction',speak);
+ }
+ if(['group','add','discard'].includes(kind())&&!pend)button('Hint · select cards',()=>{act('hint');S().feedback='';caption()});
+ button('Resume',()=>{if(voice)speak()});
+ button('Quit tutorial',close);
+ try{panel.showPopover()}catch{panel.removeAttribute('popover')}
+}
+const home=()=>innerWidth>innerHeight?-.415:-.37;
+pitch=pitchT=home();
+document.body.classList.add('gr-lesson');
+lesson.start();
+window.grSeatJokers();
+window.grLesson={home,send,select,add,click,caption,menu,kind,speaker:()=>step().speaker,
+ pile:p=>p==='d'&&['opening-buy','queue-buy'].includes(kind())?act('buy'):send({t:'draw',f:p}),
+ offer:()=>['opening-buy','opening-pass','queue-buy','buy-wait','take'].includes(kind()),
+ covered:(x,y)=>y>innerHeight*.7};
+syncTable();
+});
 })();

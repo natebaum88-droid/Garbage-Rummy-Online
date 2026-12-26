@@ -1,38 +1,52 @@
 'use strict';
 const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
-const html=fs.readFileSync(__dirname+'/index.html','utf8'),house=fs.readFileSync(__dirname+'/house.js','utf8'),server=fs.readFileSync(__dirname+'/server.js','utf8'),stage=fs.readFileSync(__dirname+'/tutorial-stage.js','utf8');
+const read=f=>fs.readFileSync(__dirname+'/'+f,'utf8');
+const html=read('index.html'),house=read('house.js'),server=read('server.js'),stage=read('tutorial-stage.js'),ui=read('tutorial-ui.js');
 assert(house.includes("button('Tutorial',()=>window.grOpenTutorial?.())"));
-assert(house.includes('window.grEnterTutorialRoom='));
-assert(html.includes('window.grTutorialFrame?.(tp)'));
+assert(html.includes('window.grJokerTick?.(tp);rd.render(sc,cam)'));
+assert(server.includes("pathname==='/practice'"));
 for(const p of ['tutorial.js','tutorial-ui.js','tutorial-stage.js','tutorial.css','tutorial-jokers.png'])assert(server.includes("types['/"+p+"']"));
-assert(stage.includes('sc.add(root)')&&stage.includes('cam.add(hand)'));
-assert(stage.includes('rd.render(sc,cam)')&&stage.includes('previous.forEach'));
-assert(!stage.includes('GR_JOKER_ART'));assert(!stage.match(/\bG\s*=/));
-let root,now=0,wait=null,returned=0,entered=0,stageOpened=0,stageClosed=0,stageUpdates=0,looked=[],spoken=[],voiceCancels=0,confirmed=true,stageAction,state,st;
-const nodes=new Map();
-function element(){return {innerHTML:'',style:{},setAttribute(){},addEventListener(name,fn){this.listener=fn},querySelector(s){if(!nodes.has(s))nodes.set(s,{scrollTop:0,focus(){},textContent:'',disabled:false});return nodes.get(s)},remove(){root=null}}}
-const window={speechSynthesis:{getVoices:()=>[{name:'David',lang:'en-US',localService:true},{name:'Zira',lang:'en-US',localService:true}],speak:u=>spoken.push(u),cancel:()=>voiceCancels++},SpeechSynthesisUtterance:class{constructor(text){this.text=text}},confirm:()=>confirmed,grShowLivingRoom:()=>returned++,grEnterTutorialRoom:()=>entered++,grTutorialStage:{open(fn){stageOpened++;stageAction=fn},close(){stageClosed++},update(s,step){stageUpdates++;state=s;st=step},speaking(){},look(w){looked.push(w)},bot(b,done){done()},move(){}}};
-const ctx=vm.createContext({window,console,speechSynthesis:window.speechSynthesis,SpeechSynthesisUtterance:window.SpeechSynthesisUtterance,document:{createElement:element,body:{append(el){root=el},classList:{add(){},remove(){}}}},localStorage:{getItem(){return 'text'},setItem(){}},performance:{now:()=>now},setInterval(fn){wait=fn;return 1},clearInterval(){wait=null},require,module:{exports:{}}});
-vm.runInContext(fs.readFileSync(__dirname+'/game-engine.js','utf8'),ctx);
-ctx.module=undefined;vm.runInContext(fs.readFileSync(__dirname+'/tutorial.js','utf8'),ctx);vm.runInContext(fs.readFileSync(__dirname+'/tutorial-ui.js','utf8'),ctx);
-function click(action){assert(root,'No tutorial open');assert(root.innerHTML.includes('data-grt="'+action+'"'),'Missing '+action);root.listener({target:{closest(){return {dataset:{grt:action},disabled:false}}}})}
-window.grOpenTutorial();assert(root.innerHTML.includes('Hand 1/7'));assert(!root.innerHTML.includes('<img'));assert.equal(entered,1);assert.equal(stageOpened,1);
-click('guides');click('table');assert.deepEqual(looked,['guides','table']);click('collapse');assert(root.innerHTML.includes('Show lesson'));click('collapse');
-click('voice');assert.equal(spoken.at(-1).voice.name,'Zira');assert.equal(spoken.at(-1).pitch,1.18);
-click('ready');assert.equal(spoken.at(-1).voice.name,'David');assert.equal(spoken.at(-1).pitch,.82);
-click('text');assert(voiceCancels);
+assert(!stage.includes('tutorial-joker-female')&&stage.includes('sc.add(anchor)'));
+assert.equal(require('node:crypto').createHash('sha256').update(fs.readFileSync(__dirname+'/tutorial-jokers.png')).digest('hex'),'f74668d9181ae4cb4cbd6d475031dd5f3106a40003555ea9cd30f34fca889bed');
+let child,returned=0;
+const parent={grShowLivingRoom:()=>returned++};
+vm.runInNewContext(ui,{window:parent,document:{createElement(){return {remove(){child=null}}},body:{append(e){child=e}}}});
+parent.grOpenTutorial();assert.equal(child.src,'/practice');const first=child;parent.grOpenTutorial();assert.equal(first,child);
+let ready,timer,st,model,spoken=[],renders=0;
+const tutorial=require('./tutorial.js');
+const window={grPracticePage:true,grSeatJokers(){},addEventListener(){},
+ GRTutorial:{...tutorial,create(rules){model=tutorial.create(rules);return model}},
+ speechSynthesis:{getVoices:()=>[{name:'David',lang:'en-US'},{name:'Zira',lang:'en-US'}],speak(u){spoken.push(u)},cancel(){}},
+ SpeechSynthesisUtterance:class{constructor(text){this.text=text}}};
+const ctx=vm.createContext({window,parent,console,require,module:{exports:{}},innerWidth:390,innerHeight:780,performance,
+ speechSynthesis:window.speechSynthesis,SpeechSynthesisUtterance:window.SpeechSynthesisUtterance,
+ document:{addEventListener(n,cb){if(n==='DOMContentLoaded')ready=cb},body:{classList:{add(){}}},getElementById(){return null}},
+ localStorage:{getItem(k){return k==='gr-tutorial-voice'?'voice':null}},
+ setInterval(){},setTimeout(fn){timer=fn;return 1},clearTimeout(){timer=null},render(){renders++},
+ tok:'test',G:null,me:-1,isHost:false,ord:[],showM:false,focusM:null,pend:null,privateMelds:[],sel:null,selectedForPlay:[],pitch:0,pitchT:0});
+vm.runInContext(read('game-engine.js'),ctx);vm.runInContext(ui,ctx);ready();
+const g=window.grLesson,click=a=>g.click({target:{closest:()=>({dataset:{a}})}});
+assert.equal(spoken.at(-1).voice.name,'Zira');
 let count=0;
-while(!state.done){
- assert(++count<100);
- const k=st.kind;
- if(k==='buy-wait'){assert(root.innerHTML.includes('Waiting: 4s'));now+=4000;assert(wait);wait();assert.equal(nodes.get('#grt-settle').disabled,false);click('settle')}
- else if(k==='group'){for(const id of st.target)stageAction('select',id);click('play')}
- else if(k==='add'){stageAction('select',st.card);stageAction('add',{meld:st.meld});if(st.wild)click('high')}
- else if(k==='discard'){stageAction('select',st.card);stageAction('discard')}
- else click(({ready:'ready','opening-buy':'buy','queue-buy':'buy','opening-pass':'pass',bot:'watch',draw:'draw',take:'take',lay:'lay',score:'next'})[k]);
+while(child){
+ assert(++count<=85);
+ st=model.current();model.audit();assert.equal(ctx.G.hn,model.state.hn);
+ assert.equal(g.kind(),st.kind);
+ switch(st.kind){
+ case 'ready':g.send({t:'ready'});assert.equal(spoken.at(-1).voice.name,'David');break;
+ case 'opening-buy':case 'queue-buy':assert(g.offer());g.send({t:'buy'});break;
+ case 'bot':case 'opening-pass':case 'buy-wait':assert(timer);timer();break;
+ case 'draw':g.pile('p');break;
+ case 'take':g.pile('d');break;
+ case 'group':for(const id of st.target)g.select(id);click('playselected');break;
+ case 'lay':click('confirmdown');break;
+ case 'add':g.select(st.card);g.add(st.meld);if(st.wild){assert.equal(ctx.pend.kind,'end');g.send({t:'add',m:st.meld,d:'u'})}break;
+ case 'discard':g.select(st.card);click('disc');break;
+ case 'score':click(ctx.G.hn===7?'return-living':'next');break;
+ default:throw Error(st.kind);
+ }
 }
-assert(root.innerHTML.includes('All 7 hands complete!'));assert(stageUpdates>85);
-click('return');assert.equal(root,null);assert.equal(returned,1);assert.equal(stageClosed,1);
-window.grOpenTutorial();confirmed=false;click('quit');assert(root);confirmed=true;click('quit');assert(!root);assert.equal(returned,2);
-window.grOpenTutorial();assert(root.innerHTML.includes('Hand 1/7'));click('quit');assert(!root);
-console.log('PASS: in-room tutorial HUD, scene dispatch, card selection, animated bot callback, voices, timed buy, all 7 hands, quit/cancel/reopen and return to Livingroom (mocked UI).');
+assert.equal(returned,1);assert.equal(count,85);assert.equal(renders,count+1)/* includes wild end choice */;assert.equal(ctx.G.ph,'over');
+assert.deepEqual(model.state.history,[1,2,3,4,5,6,7]);
+assert.equal(parent.grLesson,undefined);
+console.log('PASS: original Joker pair, isolated practice session, regular game hooks, voice selection, all 85 steps, final return.');
