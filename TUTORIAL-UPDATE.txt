@@ -46,3 +46,5 @@ VALIDATION
 • The executable browser and WebSocket dependency are missing in the test
   environment, so a real mobile-browser/audio and multiplayer end-to-end run
   could not be performed. Test the updated game on Android/iPhone after deploying.
+
+SUPERSEDED by IN-ROOM-TUTORIAL-UPDATE.txt (v1.1.4): the practice now uses the existing Game Room rather than the standalone overlay.

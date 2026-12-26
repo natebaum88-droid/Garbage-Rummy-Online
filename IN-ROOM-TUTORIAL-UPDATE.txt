@@ -1,0 +1,59 @@
+GARBAGE RUMMY • ANIMATED IN-ROOM TUTORIAL (v1.1.4)
+
+The Livingroom Tutorial button now opens the same photographic Game Room,
+Three.js renderer, perspective camera, and custom card art used in normal play.
+The earlier standalone scrolling table has been replaced by real in-room cards,
+the normal camera-attached hand, stock, discard, private groups and table melds.
+
+THE JOKERS
+• Both Joker characters were recreated as full-body, transparent image sprites
+  using the existing Joker card portraits as references. The card border,
+  background and labels are not used in the tutorial character art.
+• They stand in fixed positions behind the table. They have a yaw-facing
+  billboard, subtle idle breathing, swaying, and teaching gestures. Their
+  upper bodies and outstretched hands move more while teaching/speaking.
+• These are animated 2D images inside the existing 3D scene, not rigged 3D
+  characters. The tabletop depth mask hides bodies where the table is in front.
+• Text and Spoken mode remain available. Spoken mode uses the device's English
+  speech synthesis and different pitch/rate/voice preferences for each Joker.
+  Body gestures respond to narration, not phoneme-level lip sync. Voice quality
+  and availability depend on the device.
+• Drag/touch an open area to turn the camera exactly as in the normal game.
+  Tap Jokers to look toward the guides; Face table returns to the playing view.
+  Hide/Show toggles the teaching text without blocking the room.
+
+PRACTICE GAME
+• All seven deterministic tutorial hands and 85 steps are preserved from the
+  previous tutorial. Card stock, discard, private melds and table melds follow
+  the actual rules and use two full decks with no Joker playing cards.
+• Tap physical cards, stock, discard and matching table melds; you can also
+  use the familiar action buttons. Tap cards again to deselect, drag sideways
+  to reorder, and drag a selected card toward a matching meld/discard.
+• Bots have preset turns and animated draw/discard moves. User draws and
+  discards have short card movement animations. A normal buy demonstrates the
+  four-second priority window; guided actions wait for the student.
+• Hint selects the correct cards. Quit returns to the Livingroom without
+  recording statistics, modifying live game state, or restarting a live room.
+• The tutorial does not write live room/account data or saved-game progress.
+
+INSTALL
+Upload the contents of the complete ZIP into the existing GitHub repository
+root (not a subfolder), replacing the old files, and let Render redeploy.
+Refresh/reopen the installed app. No new database migration or paid service.
+
+New: tutorial-stage.js, tutorial-jokers.png, IN-ROOM-TUTORIAL-UPDATE.txt.
+Updated: index.html, house.js, server.js, tutorial-ui.js, tutorial.css,
+test-tutorial-ui.cjs, package.json. The prior seven-hand tutorial rules engine
+and existing online, voice, card, and deck-integrity code remain included.
+
+VALIDATION
+• All nine npm test suites passed, including all seven tutorial hands, both
+  wild extension choices, full deck inventory, multiplayer and spectator tests.
+• Headless Chromium WebGL: completed all seven tutorial hands through UI;
+  verified practice never created a live G state, and returned to Livingroom.
+• At 390×844 and 844×390 mobile viewports, verified actual touch selection of
+  canvas hand/deck/discard, fixed Joker positions while turning the camera,
+  normal camera movement, and quitting to Livingroom. Inspected screenshots.
+• Browser voice selection is covered by mocked speech API tests. Physical
+  Android/iPhone microphone, audio playback, and real deployed app were not
+  tested. Deploy the ZIP and test the narration on your devices.
