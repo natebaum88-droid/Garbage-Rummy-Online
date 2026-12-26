@@ -1,0 +1,174 @@
+[
+  {
+    "id": "h01-l02",
+    "text": "Anyone can buy the first card. Tap Buy Card for 4 of diamonds and one extra card."
+  },
+  {
+    "id": "h01-l05",
+    "text": "Tap 7 of spades, 7 of hearts, 7 of diamonds for a set. Then tap Play."
+  },
+  {
+    "id": "h01-l06",
+    "text": "Tap Lay Down to show everyone your groups."
+  },
+  {
+    "id": "h01-l10",
+    "text": "Tap 9 of clubs, then Discard to go out!"
+  },
+  {
+    "id": "h02-l02",
+    "text": "Everyone gets four seconds to buy. Let this card pass."
+  },
+  {
+    "id": "h02-l03",
+    "text": "Hank draws from the deck and discards."
+  },
+  {
+    "id": "h02-l05",
+    "text": "Cass passes. You get 7 of hearts and one extra card."
+  },
+  {
+    "id": "h02-l06",
+    "text": "Cass draws from the deck and discards."
+  },
+  {
+    "id": "h02-l07",
+    "text": "Timmy draws from the deck and discards."
+  },
+  {
+    "id": "h02-l10",
+    "text": "Tap king of spades, king of hearts, king of diamonds for a set. Then tap Play."
+  },
+  {
+    "id": "h02-l11",
+    "text": "Tap Lay Down to show everyone your groups."
+  },
+  {
+    "id": "h02-l15",
+    "text": "Tap jack of clubs, then Discard to go out!"
+  },
+  {
+    "id": "h03-l02",
+    "text": "Everyone gets four seconds to buy. Let this card pass."
+  },
+  {
+    "id": "h03-l03",
+    "text": "Cass draws from the deck and discards."
+  },
+  {
+    "id": "h03-l04",
+    "text": "Timmy takes the discard and throws one away."
+  },
+  {
+    "id": "h03-l06",
+    "text": "The king of clubs won’t help. Tap it, then Discard. Try again next turn!"
+  },
+  {
+    "id": "h03-l07",
+    "text": "Hank draws from the deck and discards."
+  },
+  {
+    "id": "h03-l08",
+    "text": "Cass draws from the deck and discards."
+  },
+  {
+    "id": "h03-l09",
+    "text": "Timmy draws from the deck and discards."
+  },
+  {
+    "id": "h03-l12",
+    "text": "Tap 8 of diamonds, 9 of diamonds, 10 of diamonds, jack of diamonds for a run. Then tap Play."
+  },
+  {
+    "id": "h03-l13",
+    "text": "Tap Lay Down to show everyone your groups."
+  },
+  {
+    "id": "h03-l15",
+    "text": "Tap queen of clubs, then Discard to go out!"
+  },
+  {
+    "id": "h04-l02",
+    "text": "Everyone gets four seconds to buy. Let this card pass."
+  },
+  {
+    "id": "h04-l03",
+    "text": "Timmy draws, lays down two sets and discards."
+  },
+  {
+    "id": "h04-l06",
+    "text": "Tap 10 of spades, 10 of hearts, 10 of diamonds, 10 of clubs, 10 of spades for a set. Then tap Play."
+  },
+  {
+    "id": "h04-l07",
+    "text": "Tap Lay Down to show everyone your groups."
+  },
+  {
+    "id": "h04-l09",
+    "text": "Tap 9 of clubs, then Discard to go out!"
+  },
+  {
+    "id": "h05-l02",
+    "text": "Everyone gets four seconds to buy. Let this card pass."
+  },
+  {
+    "id": "h05-l05",
+    "text": "Tap queen of spades, queen of hearts, queen of diamonds for a set. Then tap Play."
+  },
+  {
+    "id": "h05-l06",
+    "text": "Tap Lay Down to show everyone your groups."
+  },
+  {
+    "id": "h05-l08",
+    "text": "Tap 3 of diamonds, then Discard to go out!"
+  },
+  {
+    "id": "h06-l02",
+    "text": "Everyone gets four seconds to buy. Let this card pass."
+  },
+  {
+    "id": "h06-l03",
+    "text": "Hank draws from the deck and discards."
+  },
+  {
+    "id": "h06-l04",
+    "text": "Cass draws from the deck and discards."
+  },
+  {
+    "id": "h06-l05",
+    "text": "Timmy draws from the deck and discards."
+  },
+  {
+    "id": "h06-l08",
+    "text": "Tap jack of diamonds, queen of diamonds, king of diamonds, ace of diamonds for a run. Then tap Play."
+  },
+  {
+    "id": "h06-l10",
+    "text": "Tap Lay Down to show everyone your groups."
+  },
+  {
+    "id": "h06-l12",
+    "text": "Tap 5 of hearts, then Discard to go out!"
+  },
+  {
+    "id": "h07-l02",
+    "text": "Everyone gets four seconds to buy. Let this card pass."
+  },
+  {
+    "id": "h07-l03",
+    "text": "Cass draws from the deck and discards."
+  },
+  {
+    "id": "h07-l04",
+    "text": "Timmy draws from the deck and discards."
+  },
+  {
+    "id": "h07-l07",
+    "text": "Tap jack of spades, jack of diamonds, jack of clubs for a set. Then tap Play."
+  },
+  {
+    "id": "h07-l09",
+    "text": "Tap Lay Down. Your extra jack joins the set. No discard!"
+  }
+]

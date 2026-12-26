@@ -7,6 +7,7 @@ assert(html.includes('window.grJokerTick?.(tp);rd.render(sc,cam)'));
 assert(server.includes("pathname==='/practice'"));
 for(const p of ['tutorial.js','tutorial-ui.js','tutorial-stage.js','tutorial.css','tutorial-jokers.png'])assert(server.includes("types['/"+p+"']"));
 assert(!stage.includes('tutorial-joker-female')&&stage.includes('sc.add(anchor)'));
+assert(stage.includes('poseActor')&&stage.includes('const blink'));
 assert.equal(require('node:crypto').createHash('sha256').update(fs.readFileSync(__dirname+'/tutorial-jokers.png')).digest('hex'),'f74668d9181ae4cb4cbd6d475031dd5f3106a40003555ea9cd30f34fca889bed');
 let child,returned=0;
 const parent={grShowLivingRoom:()=>returned++};
@@ -14,9 +15,9 @@ vm.runInNewContext(ui,{window:parent,document:{createElement(){return {remove(){
 parent.grOpenTutorial();assert.equal(child.src,'/practice');const first=child;parent.grOpenTutorial();assert.equal(first,child);
 let ready,timer,st,model,spoken=[],renders=0;
 const tutorial=require('./tutorial.js');
-const window={grPracticePage:true,grSeatJokers(){},addEventListener(){},
+const window={GRActing:require('./tutorial-acting.js'),grPracticePage:true,grSeatJokers(){},addEventListener(){},
  GRTutorial:{...tutorial,create(rules){model=tutorial.create(rules);return model}},
- speechSynthesis:{getVoices:()=>[{name:'David',lang:'en-US'},{name:'Zira',lang:'en-US'}],speak(u){spoken.push(u)},cancel(){}},
+ speechSynthesis:{getVoices:()=>[{name:'David',lang:'en-US'},{name:'Zira',lang:'en-US'}],speak(u){spoken.push(u);u.onstart?.();u.onend?.()},cancel(){}},
  SpeechSynthesisUtterance:class{constructor(text){this.text=text}}};
 const ctx=vm.createContext({window,parent,console,require,module:{exports:{}},innerWidth:390,innerHeight:780,performance,
  speechSynthesis:window.speechSynthesis,SpeechSynthesisUtterance:window.SpeechSynthesisUtterance,

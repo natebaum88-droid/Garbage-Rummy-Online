@@ -1,0 +1,170 @@
+[
+  {
+    "id": "h01-l01",
+    "text": "A set has matching numbers. Let’s make three 4s and three 7s! Tap Ready."
+  },
+  {
+    "id": "h01-l03",
+    "text": "You bought a card. Now tap the deck to start your turn."
+  },
+  {
+    "id": "h01-l04",
+    "text": "Tap 4 of spades, 4 of hearts, 4 of diamonds for a set. Tap Play to keep it private."
+  },
+  {
+    "id": "h01-l07",
+    "text": "Tap 4 of clubs, then tap the matching group on the table."
+  },
+  {
+    "id": "h01-l08",
+    "text": "Tap 7 of clubs, then tap the matching group on the table."
+  },
+  {
+    "id": "h01-l09",
+    "text": "Tap 7 of spades, then tap the matching group on the table."
+  },
+  {
+    "id": "h01-l11",
+    "text": "Great job! You went out. Cards still in each player’s hand count against them. Zero points for you! Tap Next Hand to keep learning."
+  },
+  {
+    "id": "h02-l01",
+    "text": "A run counts up in one suit. Try 5 to 8 of hearts and three kings. Tap Ready."
+  },
+  {
+    "id": "h02-l04",
+    "text": "Tap Buy Card to ask for 7 of hearts. Cass gets first choice."
+  },
+  {
+    "id": "h02-l08",
+    "text": "Tap Take It. On your turn you get just this card."
+  },
+  {
+    "id": "h02-l09",
+    "text": "Tap 5 of hearts, 6 of hearts, 7 of hearts, 8 of hearts for a run. Then tap Play."
+  },
+  {
+    "id": "h02-l12",
+    "text": "Tap 4 of hearts, then tap the matching group on the table."
+  },
+  {
+    "id": "h02-l13",
+    "text": "Tap 9 of hearts, then tap the matching group on the table."
+  },
+  {
+    "id": "h02-l14",
+    "text": "Tap king of clubs, then tap the matching group on the table."
+  },
+  {
+    "id": "h02-l16",
+    "text": "Great job! You went out. Cards still in each player’s hand count against them. Zero points for you! Tap Next Hand to keep learning."
+  },
+  {
+    "id": "h03-l01",
+    "text": "Make two runs of four. Use spades for one and diamonds for the other. Tap Ready."
+  },
+  {
+    "id": "h03-l05",
+    "text": "This discard won’t help. Tap the deck to draw."
+  },
+  {
+    "id": "h03-l10",
+    "text": "Tap Take It. On your turn you get just this card."
+  },
+  {
+    "id": "h03-l11",
+    "text": "Tap 3 of spades, 4 of spades, 5 of spades, 6 of spades for a run. Then tap Play."
+  },
+  {
+    "id": "h03-l14",
+    "text": "Tap 7 of spades, then tap the matching group on the table."
+  },
+  {
+    "id": "h03-l16",
+    "text": "Great job! You went out. Cards still in each player’s hand count against them. Zero points for you! Tap Next Hand to keep learning."
+  },
+  {
+    "id": "h04-l01",
+    "text": "Find four 8s and five 10s. Two decks mean some cards look alike. Tap Ready."
+  },
+  {
+    "id": "h04-l04",
+    "text": "Tap the deck for a new card."
+  },
+  {
+    "id": "h04-l05",
+    "text": "Tap 8 of spades, 8 of hearts, 8 of diamonds, 8 of clubs for a set. Then tap Play."
+  },
+  {
+    "id": "h04-l08",
+    "text": "Tap 6 of hearts, open Melds, then tap Timmy’s set of 6s."
+  },
+  {
+    "id": "h04-l10",
+    "text": "Great job! You went out. Cards still in each player’s hand count against them. Zero points for you! Tap Next Hand to keep learning."
+  },
+  {
+    "id": "h05-l01",
+    "text": "A 2 is wild. Use the 2 of hearts in place of the missing 6 of spades. Tap Ready."
+  },
+  {
+    "id": "h05-l03",
+    "text": "Tap the deck for a new card."
+  },
+  {
+    "id": "h05-l04",
+    "text": "Tap 4 of spades, 5 of spades, 2 of hearts, 7 of spades, 8 of spades, 9 of spades, 10 of spades. The 2 fills the gap. Then tap Play."
+  },
+  {
+    "id": "h05-l07",
+    "text": "Tap 2 of clubs, then your run. Choose the higher or lower end."
+  },
+  {
+    "id": "h05-l09",
+    "text": "Great job! You went out. Cards still in each player’s hand count against them. Zero points for you! Tap Next Hand to keep learning."
+  },
+  {
+    "id": "h06-l01",
+    "text": "Make two runs and a set. Ace comes after king. Tap Ready."
+  },
+  {
+    "id": "h06-l06",
+    "text": "Tap Take It. On your turn you get just this card."
+  },
+  {
+    "id": "h06-l07",
+    "text": "Tap 3 of clubs, 4 of clubs, 5 of clubs, 6 of clubs for a run. Then tap Play."
+  },
+  {
+    "id": "h06-l09",
+    "text": "Tap 9 of spades, 9 of hearts, 9 of diamonds for a set. Then tap Play."
+  },
+  {
+    "id": "h06-l11",
+    "text": "Tap 9 of clubs, then tap the matching group on the table."
+  },
+  {
+    "id": "h06-l13",
+    "text": "Great job! You went out. Cards still in each player’s hand count against them. Zero points for you! Tap Next Hand to keep learning."
+  },
+  {
+    "id": "h07-l01",
+    "text": "Play every card this time. No last discard! Tap Ready."
+  },
+  {
+    "id": "h07-l05",
+    "text": "Tap Take It. On your turn you get just this card."
+  },
+  {
+    "id": "h07-l06",
+    "text": "Tap 5 of hearts, 6 of hearts, 7 of hearts, 8 of hearts, 9 of hearts, 10 of hearts for a run. Then tap Play."
+  },
+  {
+    "id": "h07-l08",
+    "text": "Tap 3 of spades, 3 of diamonds, 3 of clubs for a set. Then tap Play."
+  },
+  {
+    "id": "h07-l10",
+    "text": "You did it! All seven hands are complete. The player with the lowest total score wins."
+  }
+]

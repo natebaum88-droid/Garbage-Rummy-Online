@@ -217,7 +217,7 @@ types['/comms.js']='application/javascript';
 types['/spectator.js']='application/javascript';
 types['/account.js']='application/javascript';
 types['/social.js']='application/javascript';
-types['/tutorial-stage.js']='application/javascript';types['/tutorial-jokers.png']='image/png';
+types['/tutorial-acting.js']='application/javascript';types['/tutorial-stage.js']='application/javascript';types['/tutorial-jokers.png']='image/png';
 types['/tutorial.js']='application/javascript';types['/tutorial-ui.js']='application/javascript';types['/tutorial.css']='text/css; charset=utf-8';
 types['/livingroom.png']='image/png';types['/house.js']='application/javascript';
 const server=http.createServer((req,res)=>{
@@ -227,11 +227,25 @@ const server=http.createServer((req,res)=>{
  if(pathname==='/api/social'){socialQueue=socialQueue.then(()=>social(req,res)).catch(console.error);return}
  // Instantiate the same game document without a second account, lobby,
  // multiplayer connection, saved-game restore or voice chat session.
+ // Optional pre-recorded lines, using strictly validated prompt filenames.
+ if(pathname==='/tutorial-voice-pack.js'){
+  let lines=[];try{lines=fs.readdirSync(path.join(__dirname,'tutorial-voice'))}catch{}
+  const map={};
+  for(const file of lines)if(/^h0[1-7]-l[0-9]{2}\.(mp3|m4a|wav|ogg)$/.test(file))map[file.split('.')[0]]='/tutorial-voice/'+file;
+  res.writeHead(200,{'Content-Type':'application/javascript','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'});return res.end('window.GRVoicePack='+JSON.stringify(map)+';');
+ }
+ if(/^\/tutorial-voice\/h0[1-7]-l[0-9]{2}\.(mp3|m4a|wav|ogg)$/.test(pathname)){
+  const mime={mp3:'audio/mpeg',m4a:'audio/mp4',wav:'audio/wav',ogg:'audio/ogg'}[pathname.split('.').pop()];
+  return fs.readFile(path.join(__dirname,pathname.slice(1)),(err,data)=>{
+   if(err){res.writeHead(404);return res.end('Not found')}
+   res.writeHead(200,{'Content-Type':mime,'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'});res.end(data)
+  });
+ }
  if(pathname==='/practice'){
   return fs.readFile(path.join(__dirname,'index.html'),'utf8',(err,html)=>{
    if(err){res.writeHead(500);return res.end('Game unavailable')}
    const page=html.replace(/<script src="[^"]+"><\/script>/g,tag=>
-     /src="(?:\/tutorial(?:-ui|-stage)?\.js\?|https:\/\/cdnjs\.cloudflare\.com\/ajax\/libs\/three\.js\/)/.test(tag)?tag:'')
+     /src="(?:\/tutorial(?:-ui|-stage|-acting|-voice-pack)?\.js\?|https:\/\/cdnjs\.cloudflare\.com\/ajax\/libs\/three\.js\/)/.test(tag)?tag:'')
      .replace('<head>','<head><script>window.grPracticePage=true</script>');
    res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','X-Frame-Options':'SAMEORIGIN'});res.end(page)
   })

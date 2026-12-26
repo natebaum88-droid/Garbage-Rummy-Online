@@ -1,0 +1,32 @@
+GARBAGE RUMMY 1.1.9
+Original Joker animation and natural narration
+
+Both original Joker characters now have prerecorded narration for all 85
+tutorial steps. The male Joker uses 23 unique generated takes, and the
+female Joker retains her 32 unique existing takes. The male voice is a
+conversational approximation adjusted toward the measured lower pitch of
+Nathan's sample. The female voice is also an approximation. Neither voice
+is an exact clone. The personal voice recordings are not included.
+
+Both characters' mouths move from the current speech clock and recorded
+audio energy, with subtle blinking, breathing, head and forearm movements.
+The non-speaking Joker has gentle listening motions. The original artwork,
+positions, game table, game rules and camera controls remain the same.
+These are articulated 2D characters, not photorealistic talking videos.
+
+The Game menu switches between narration and text. The device's speech
+engine is used if no recorded line is available. Mobile devices can
+require a tap to enable audio. Tap the instruction to replay a spoken line.
+
+To use actual recordings, the prompt text and filenames are listed in
+tutorial-voice-script.json (female) and tutorial-male-voice-script.json
+(male). Put MP3, M4A, WAV or OGG files in the tutorial-voice folder using
+the listed IDs (e.g. h01-l02.mp3); remove other formats of the same ID.
+The server automatically maps these files when the tutorial opens.
+For an immediate local test during either character's prompt, use
+Game > Attach recording for this prompt. It is retained only until
+exiting the tutorial and does not upload to the game server.
+
+Deploy the complete ZIP as before, including the tutorial-voice folder
+and tutorial-acting.js. Keep existing hosting/account settings.
+No database change is required.
