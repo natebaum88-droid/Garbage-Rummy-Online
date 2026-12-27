@@ -1,0 +1,71 @@
+GARBAGE RUMMY ONLINE — ADAPTIVE BOTS & SEAT SELECTION
+Version 1.2.0
+
+INSTALL / UPDATE
+Use this entire project folder as the replacement for your existing deployed
+Garbage Rummy Online project. The update changes both index.html and server.js,
+adds bot-ai.js, and changes game-engine.js. Deploy all of these files together.
+Run npm install (or npm ci), then npm start. No new external AI service or
+subscription is needed. Refresh the game on every device after deployment.
+
+BOT ROSTER (15 UNIQUE PROFILES)
+Hank — Steady builder
+Grandma Ellie — Careful observer
+Cass — High roller
+Cletus — Improviser
+Professor Reed — Analyst
+Timmy — Curious rookie
+Captain Jack — Tactical captain
+Buddy — Enthusiastic pal
+Ace — Finisher
+Bishop — Defensive strategist
+Cleo — Run specialist
+Milo — Set specialist
+Nora — Score saver
+Jax — Fast adapter
+Hazel — Patient planner
+
+The existing eight portraits remain unchanged. The seven additional bot profiles
+have individual colored emblems, descriptions, and original game dialogue.
+Choose Meet the 15 bots before the game, or open Bot profiles in the Game menu.
+Tap a bot's name/profile at the table to open its individual profile.
+
+HOW LEARNING WORKS
+Bots have different buying thresholds, rank/set preferences, suit/run
+preferences, score protection, blocking, exploration, reaction timing and
+learning rates. They learn from public discard, take, buy, stock-draw, lay and
+out actions, and from their own risk-taking results at the end of a hand.
+Each independently maintains bounded opponent estimates and buying-strategy
+feedback; these affect its later play decisions. No opponent private cards,
+chat, voice, account names, or messages are used for training. This is a
+lightweight adaptive game AI, not a cloud LLM or a neural-network training job.
+
+Solo learning is stored on that browser/device in localStorage. Online learning
+is stored on the server in bot-learning.json (created automatically, never served
+as a web asset). For deployments where the app filesystem is replaced or
+ephemeral, set BOT_MEMORY_STORE to a path on a persistent writable volume to
+retain learned experience across deploys/server restarts. The model stores
+compact patterns using existing opaque seat identifiers and not account names;
+a player using a new seat identity starts with a new opponent model. A host
+restart/new game shuffles the bot cast again. Each profile appears at most once
+per game. When all 15 bots are needed, their order is shuffled.
+
+SEATS
+Before a game, select any open numbered seat using the overhead table picker.
+Seats are clockwise from Seat 1. The first accepted claim wins; simultaneous
+claims are resolved by the authoritative online server. A player may move to
+another open seat before Start. The previous seat is immediately released.
+Guests who explicitly leave the lobby free their seats. A brief connection loss
+keeps a reserved seat for recovery. If someone has not selected a seat when the
+host starts, they are assigned the first remaining seat in arrival order.
+Empty positions receive unique randomly selected bot profiles. Claimed human
+seats remain fixed during the game and reconnects. A restart preserves human
+seat order but reshuffles bots. The table size cannot be reduced below an
+occupied seat number; move that player first.
+
+TESTING
+npm test runs existing engine, WebSocket, spectator, room cancellation,
+client sync and deck integrity tests, plus adaptive bot and seat-race tests.
+The new tests cover all 15 distinct profiles, random lineups, 16-seat markup,
+explicit/competing claims, redaction of private cards, server-authoritative seat
+order, active bot turns, voluntary lobby departure, learning and memory reload.

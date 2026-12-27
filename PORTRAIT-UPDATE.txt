@@ -1,0 +1,24 @@
+Previous release notes. For this build, use BOX-ART-UPDATE.txt.
+
+Garbage Rummy
+Los Angeles family portraits
+
+This full mobile game package is based on the Adaptive Bots and Seat
+Selection build, version 1.2.0. All four suits have new illustrations
+for the Ace, King, Queen and Jack. Numbered cards, Jokers, card back,
+gameplay, seats and bots are unchanged.
+
+If you already run the Adaptive Bots and Seat Selection build, the only
+application file that changed is index.html. The new artwork is embedded.
+No separate image folder, database update or new dependency is needed.
+
+To update that build on Render
+1. Back up the current project. Wait for active games to finish.
+2. Replace index.html at the top level of your project. If you have
+   made other changes to that file, merge the new GR_CARD_ART array.
+3. Commit the update to your connected repository. If automatic deploys
+   are off, deploy the latest commit in Render. Wait for Live.
+4. Close and reopen the game on each device.
+
+For a fresh install, this ZIP contains the complete project at its root.
+See ADAPTIVE-BOTS-AND-SEATS.txt and SETUP.txt for the existing setup.

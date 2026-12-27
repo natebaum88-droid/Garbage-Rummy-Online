@@ -1,6 +1,11 @@
 const http=require('http'),fs=require('fs'),path=require('path');
 const WebSocket=require('ws');
-const {createGame}=require('./game-engine');
+const {createGame}=require('./game-engine'),GRBots=require('./bot-ai');
+// Retain compact, public-action learning between online games. Set BOT_MEMORY_STORE to a durable path on your host.
+const botStore=process.env.BOT_MEMORY_STORE||path.join(__dirname,'bot-learning.json');
+let learned={};try{learned=JSON.parse(fs.readFileSync(botStore,'utf8'))}catch{}
+let botWriteTimer=null,botData=null;
+const botMemory=GRBots.createMemory(learned,data=>{botData=data;if(botWriteTimer)return;botWriteTimer=setTimeout(()=>{botWriteTimer=null;try{const tmp=botStore+'.tmp';fs.writeFileSync(tmp,JSON.stringify(botData),{mode:0o600});fs.renameSync(tmp,botStore)}catch(e){console.warn('Bot learning could not be saved:',e.message)}},250);botWriteTimer.unref()});
 const GAME_PROTOCOL=2;
 const PORT=Number(process.env.PORT||3000),rooms=new Map();
 const types={'/':'text/html; charset=utf-8','/index.html':'text/html; charset=utf-8','/voice.js':'application/javascript','/sw.js':'application/javascript','/manifest.webmanifest':'application/manifest+json','/icon.svg':'image/svg+xml','/icon-192.png':'image/png','/icon-512.png':'image/png'};
@@ -213,6 +218,10 @@ async function social(req,res){
  const players=[...profiles.values()].filter(q=>q!==p&&(Date.now()-(sessions.get(q.id)||0)<45000||p.friends.includes(q.id)||p.requests.includes(q.id)||q.requests.includes(id))).map(q=>({id:q.id,name:q.name,avatar:q.avatar,online:Date.now()-(sessions.get(q.id)||0)<45000,inGame:Date.now()-(sessions.get(q.id)||0)<45000&&!!q.inGame,friend:p.friends.includes(q.id),canSpectate:mutualFriends(id,q.id)&&!!activeFriendRoom(q.id),incoming:p.requests.includes(q.id),pending:q.requests.includes(id)}));await saveCloud();reply(200,{players,invites:incomingInvites,friendCode:code(p),name:p.name,avatar:p.avatar,party:groupInfo,spectate}); for(const r of rooms.values()){voicePolicies(r);recheckWatchers(r)}
  }catch(e){console.error(e.message);reply(500,{error:'Social service unavailable'})}
 }
+types['/apple-touch-icon.png']='image/png';
+types['/favicon-32.png']='image/png';
+types['/icon-maskable-512.png']='image/png';
+types['/bot-ai.js']='application/javascript';
 types['/comms.js']='application/javascript';
 types['/spectator.js']='application/javascript';
 types['/account.js']='application/javascript';
@@ -293,7 +302,7 @@ function publicSnapshot(d){
  if(!d||!['lobby','ready','play','end','over'].includes(d.ph)||!Array.isArray(d.players)||d.players.length>16)return null;
  const num=(v,max=100000)=>Number.isInteger(v)&&v>=0&&v<=max?v:0;
  const card=c=>Number.isInteger(c)&&c>=0&&c<416;
- const players=d.players.map(p=>({key:typeof p.key==='string'&&/^[a-f0-9]{16}$/.test(p.key)?p.key:null,name:String(p.name||'Player').slice(0,24),avatar:typeof p.avatar==='string'&&p.avatar.length<=12000&&/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(p.avatar)?p.avatar:null,bot:!!p.bot,count:num(p.count,416),score:num(p.score),last:num(p.last),ready:!!p.ready,down:!!p.down}));
+ const players=d.players.map(p=>({key:typeof p.key==='string'&&/^[a-f0-9]{16}$/.test(p.key)?p.key:null,name:String(p.name||'Player').slice(0,24),avatar:typeof p.avatar==='string'&&p.avatar.length<=12000&&/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(p.avatar)?p.avatar:null,bot:!!p.bot,botId:p.bot&&GRBots.profiles.some(b=>b.id===p.botId)?p.botId:null,count:num(p.count,416),score:num(p.score),last:num(p.last),ready:!!p.ready,down:!!p.down}));
  return {ph:d.ph,hn:num(d.hn,7),turn:num(d.turn,15),players,pn:num(d.pn,416),top:card(d.top)?d.top:null,melds:(Array.isArray(d.melds)?d.melds:[]).slice(0,64).filter(m=>Number.isInteger(m.o)&&m.o>=0&&m.o<players.length&&Array.isArray(m.ids)).map(m=>({o:m.o,ids:m.ids.filter(card).slice(0,416)})),winner:Number.isInteger(d.winner)&&d.winner>=0&&d.winner<players.length?d.winner:null};
 }
 wss.on('connection',ws=>{
@@ -315,7 +324,7 @@ wss.on('connection',ws=>{
    identity=String(m.key||'');const secret=String(m.secret||'');if(!/^[a-f0-9]{16}$/.test(identity)||!/^[a-f0-9]{64}$/.test(secret)){room=null;return send(ws,{type:'error',message:'Invalid seat credentials.'})}
    if(m.resume&&!room)return send(ws,{type:'error',message:'This game has ended or the server restarted.'});
    if(m.host&&room&&room.hostKey!==identity){room=null;return send(ws,{type:'error',message:'Room already exists'})}
-   if(!room){if(!m.host)return send(ws,{type:'error',message:'Host has not created this room'});room={host:ws,hostKey:identity,clients:new Set(),code,allowSpectators:false,publicState:null,playerKeys:new Set([identity]),seatSecrets:new Map(),actionIds:new Map()};rooms.set(code,room);const created=room;room.game=createGame(identity,()=>publishRoom(created))}
+   if(!room){if(!m.host)return send(ws,{type:'error',message:'Host has not created this room'});room={host:ws,hostKey:identity,clients:new Set(),code,allowSpectators:false,publicState:null,playerKeys:new Set([identity]),seatSecrets:new Map(),actionIds:new Map()};rooms.set(code,room);const created=room;room.game=createGame(identity,()=>publishRoom(created),botMemory)}
    if(room.seatSecrets.has(identity)&&room.seatSecrets.get(identity)!==secret||m.resume&&!room.playerKeys.has(identity)||m.spectator&&room.playerKeys.has(identity)){room=null;return send(ws,{type:'error',message:'Seat credentials do not match an active player.'})}
    if(!m.spectator&&room.game.phase!=='lobby'&&!room.playerKeys.has(identity)){room=null;return send(ws,{type:'error',message:'Game already started. Rejoin with your original device or request a bot seat.',fatal:true})}
    if(!m.spectator&&room.game.phase==='lobby'&&!room.playerKeys.has(identity)&&room.playerKeys.size>=16){room=null;return send(ws,{type:'error',message:'Room is full.',fatal:true})}
@@ -329,6 +338,7 @@ wss.on('connection',ws=>{
   if(ws.spectator&&!watchAllowed(ws.watchGrant,room)){recheckWatchers(room);return}
   if(['spectator-comm-request','spectator-join-request','spectator-response','spectator-revoke','spectator-chat'].includes(m.event)){specEvent(room,ws,m);return}
   if(ws.spectator&&m.event!=='voice'){if(m.event==='watch'&&room.allowSpectators&&room.publicState)send(ws,{type:'event',event:'spectator-state',data:room.publicState});return}
+  if(m.event==='leave-lobby'&&!isHost&&room.game.phase==='lobby'){if(room.game.leave(identity)){room.seatSecrets.delete(identity);room.actionIds.delete(identity);room.clients.delete(ws);updateComms(room);recheckWatchers(room);ws.close(1000,'Left lobby')}return}
   if(m.event==='end-room'&&isHost){endRoom(room,'The host ended the game.');return}
   if(m.event==='spectator-mode'&&isHost){room.allowSpectators=m.data?.enabled===true;if(!room.allowSpectators){room.publicState=null;for(const peer of [...room.clients])if(peer.spectator){send(peer,{type:'event',event:'spectator-ended',data:{reason:'The host turned off spectating.'}});peer.close(1000,'Spectating disabled')}}publishRoom(room);return}
   if(m.event==='sync-request'){sendGameState(room,ws,typeof m.data?.request==='string'?m.data.request.slice(0,64):null);return}
