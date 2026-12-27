@@ -1,0 +1,53 @@
+GARBAGE RUMMY — Room cancellation and rehosting fix
+
+This update builds on the server-authoritative Multiplayer Sync Fix.
+The online turn synchronization, current card deck, readable melds and
+discard preview remain intact.
+
+CAUSE
+The Friends invitation group stayed in its launched state after the
+host ended a room. The periodic Friends refresh could see that old
+launch again and automatically create the same room. Local game recovery
+and pending connection attempts could also keep the old room alive.
+
+FIX
+* The room setup screen now has a direct Cancel room button for the
+  host, and Leave room for guests. The Game menu's existing permanent
+  end/leave command uses the same cleanup.
+* Canceling a host room ends it for all connected players, clears its
+  invitation group and offers, and prevents stale joins or host attempts
+  from recreating that room code on the running server.
+* If the game socket is unavailable, the Friends service can retire the
+  host's matching invitation launch through its existing authenticated
+  API. Cancellation is scoped to the old room code and cannot end a
+  different, newly created game.
+* The device forgets its active recovery checkpoint and remembers the
+  canceled room across app restarts. Delayed invitation responses and
+  in-progress connection/recovery attempts are ignored or closed.
+* Going to the living room using "keep game" still preserves a running
+  game. Explicitly ending/canceling a room is a separate action.
+* New room codes work normally. Guests may explicitly join an active
+  room again if the host has not ended it.
+
+DEPLOY
+1. Finish any active games. A Render redeploy ends existing rooms.
+2. Extract this ZIP. If the Multiplayer Sync Fix is already installed,
+   replace index.html, server.js and social.js together in the root of
+   the existing GitHub repository. The earlier game-engine.js is still
+   required. If uncertain, upload all files from this complete ZIP.
+3. Commit the changes and wait for a successful Render deployment.
+4. All players should close and reopen the current game URL.
+5. Host a test game from Friends, do not start it, press Cancel room,
+   and confirm that you stay in the living room during several Friends
+   refreshes. Reopen the app and start a new room with a new invitation.
+
+No additional npm package or database change is required.
+
+VALIDATION
+Six automated tests passed, including the existing game-rule,
+spectator, four-client WebSocket and browser transport tests. New tests
+covered host cancellation in an empty lobby, clearing the invitation
+group, late stale host/join rejection, cancellation after reload,
+in-flight connection cancellation, explicit new room creation and a
+stale Friends poll. The live Render deployment, actual mobile interface
+and real Supabase accounts have not been exercised in this turn.

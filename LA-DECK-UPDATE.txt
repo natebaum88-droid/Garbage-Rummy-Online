@@ -1,0 +1,30 @@
+Garbage Rummy
+Los Angeles deck update
+
+This package includes the full mobile game, with the new illustrated
+street on every card face. The shared card back is unchanged.
+
+Updating a game that already has account recovery and scrollable melds
+1. Let players finish any active games. A Render restart closes rooms.
+2. Back up the current project. The only app file changed since the
+   Recovery and Melds build is index.html.
+3. Replace index.html at the top level of the game repository on GitHub.
+   If you have edited that file since the Recovery and Melds build,
+   merge the new GR_CARD_ART and GR_JOKER_ART values into your copy.
+4. Commit the update. If auto-deploy is off, deploy that commit on
+   Render. Wait for the service to show Live.
+5. Reopen the game on each device. Enter the game room and start a
+   game against bots. Check the LA street on the number cards and the
+   skyline behind the portraits. The Jack of Clubs looks out of a truck.
+
+For an earlier build or a new installation, this ZIP contains the full
+app. Keep its files together in the repository root. See SETUP.txt and
+RECOVERY-AND-MELDS.txt for the existing hosting and account requirements.
+
+The updated artwork is embedded in index.html. You do not need to upload
+separate card images. No new database changes or packages are required
+for this deck. The game still deals 52 cards per deck with wild 2s.
+Both Joker illustrations are included in the art and remain out of play.
+
+The game was checked locally in phone and tablet browser layouts.
+This package does not publish a live update on its own.

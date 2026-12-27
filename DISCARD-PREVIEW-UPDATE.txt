@@ -1,0 +1,32 @@
+GARBAGE RUMMY — Upright top discard preview
+
+This update builds on the LA deck and readable melds release.
+
+- Restores the original card image on the angled discard pile without
+  changing the pile's position, size, or tap/drag targets.
+- Shows the current top discard upright in the bottom-right corner.
+  The card image is accompanied by a large rank/suit indicator whenever
+  there is room beside the player badge. On narrow screens the preview
+  uses a compact card with an enlarged corner identifier.
+- The preview updates when a card is discarded or removed, stays visible
+  after the four-second buy window, and hides when the pile is empty,
+  between hands, or in the living room. It is display-only.
+- Keeps readable opponent melds, the Melds viewer, and the opening/buy
+  spotlight unchanged.
+
+To update your existing game:
+1. Finish active games before redeploying (a Render restart closes rooms).
+2. Extract the ZIP. Replace only index.html in the existing GitHub
+   repository, commit, and deploy on Render.
+3. Refresh the game and check an opening card, discarded card after the
+   buy window, and an empty pile. Verify the preview stays clear of the
+   player badge in portrait and landscape orientation.
+
+No new database changes or dependencies are required. This ZIP also
+contains every game file for a fresh installation.
+
+Validation: all inline JavaScript passed syntax checks. The preview
+state transitions, duplicate-deck card IDs, rank/suit correctness,
+and compact sizing logic passed unit checks. The tabletop discard
+definition exactly matches the original LA version. Live phone layouts
+and the hosted game have not been tested.

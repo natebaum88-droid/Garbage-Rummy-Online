@@ -1,0 +1,73 @@
+GARBAGE RUMMY
+Account recovery and melds
+
+Updating the Junkyard mobile game
+
+1. Finish any game in progress. A Render restart closes active rooms.
+2. Back up your repository. This update starts from the Junkyard mobile
+   build with the December menu, rejoin and spectator features.
+3. Replace index.html, account.js and server.js together at the top of
+   your GitHub repository. Merge any separate changes you made to those
+   files since the Junkyard build. The full archive also includes the
+   other game files for a fresh installation.
+4. Commit, deploy the updated Node service on Render and reopen the game
+   on each device. The game address and existing player data stay the
+   same. This release adds no database migrations or npm dependencies.
+
+Account setup for the game owner
+
+* In Supabase Authentication, open URL Configuration. Set Site URL to your
+  game's public HTTPS address, including the final slash. Include that
+  exact address in Redirect URLs. Use the game's home page. The username
+  reminder uses Site URL. The password form requests the game's origin.
+* Use the default Supabase Reset Password email link, or a custom button
+  that uses {{ .ConfirmationURL }}. This client expects the standard
+  browser recovery link. A code-only template needs a different flow.
+* For players outside the Supabase project team, configure production mail
+  delivery through custom SMTP or the Supabase Send Email hook. Check your
+  provider's sender verification and the project's email rate limits.
+  Both recovery choices send the same password reset email. With a custom
+  template, explain that the link also lets the player see their sign-in
+  address and keep the current password.
+* Keep SUPABASE_SERVICE_ROLE_KEY on the Render server only. The username
+  lookup uses the existing profiles table. Automatically generated friend
+  codes require an account linked in the existing gr_social_snapshot data.
+  Do not put the service key in browser code, this ZIP or your repository.
+* If your project requires a CAPTCHA on recovery requests, its widget
+  and provider token must be integrated before that setting is enabled.
+
+How players use the update
+
+Open My Account / Profile in the living room.
+
+Forgot password?  Enter your account email. Open the newest recovery link
+and enter the new password twice. Sign in again after saving. The game
+requests sign-out of the recovered account's existing sessions.
+
+Forgot email?  Enter the saved username or a linked friend code. Check
+your inboxes and spam for the recovery email. Open the link to see the
+address. You can keep the existing password or reset it. No email address
+is displayed in response to a username alone. A display name is not a
+username. Accounts without a saved username or linked code can use their
+email instead. Signed-in players can see their email in My Account.
+If you cannot access the saved inbox, restore access with the mail provider.
+
+Your public groups appear together above your hand. Tap a group to inspect
+it. Select a card to highlight matching groups when it is legal to play.
+Tap the group or drag the card onto it. The Melds button opens a scrollable
+list with your groups first. Swipe up or down to see more groups and sideways
+on a long run to see the remaining cards. Close stays at the top.
+
+Release checks
+
+Local tests used simulated mail and test identities, a local two-player
+room, and touch emulation at seven phone and tablet sizes. No real inboxes
+or hosted accounts were used. After deployment, use an account you control
+to test each email path separately. Allow a minute between requests. Check
+that the link opens the game, the email is correct and the new password
+works. Use the latest message for each test.
+
+Supabase setup references
+https://supabase.com/docs/guides/auth/redirect-urls
+https://supabase.com/docs/guides/auth/auth-smtp
+https://supabase.com/docs/guides/auth/rate-limits
