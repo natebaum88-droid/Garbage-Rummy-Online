@@ -213,6 +213,7 @@ async function social(req,res){
  const players=[...profiles.values()].filter(q=>q!==p&&(Date.now()-(sessions.get(q.id)||0)<45000||p.friends.includes(q.id)||p.requests.includes(q.id)||q.requests.includes(id))).map(q=>({id:q.id,name:q.name,avatar:q.avatar,online:Date.now()-(sessions.get(q.id)||0)<45000,inGame:Date.now()-(sessions.get(q.id)||0)<45000&&!!q.inGame,friend:p.friends.includes(q.id),canSpectate:mutualFriends(id,q.id)&&!!activeFriendRoom(q.id),incoming:p.requests.includes(q.id),pending:q.requests.includes(id)}));await saveCloud();reply(200,{players,invites:incomingInvites,friendCode:code(p),name:p.name,avatar:p.avatar,party:groupInfo,spectate}); for(const r of rooms.values()){voicePolicies(r);recheckWatchers(r)}
  }catch(e){console.error(e.message);reply(500,{error:'Social service unavailable'})}
 }
+types['/bot-learning.js']='application/javascript';
 types['/comms.js']='application/javascript';
 types['/spectator.js']='application/javascript';
 types['/account.js']='application/javascript';
@@ -245,7 +246,7 @@ const server=http.createServer((req,res)=>{
   return fs.readFile(path.join(__dirname,'index.html'),'utf8',(err,html)=>{
    if(err){res.writeHead(500);return res.end('Game unavailable')}
    const page=html.replace(/<script src="[^"]+"><\/script>/g,tag=>
-     /src="(?:\/tutorial(?:-ui|-stage|-acting|-voice-pack)?\.js\?|https:\/\/cdnjs\.cloudflare\.com\/ajax\/libs\/three\.js\/)/.test(tag)?tag:'')
+     /src="(?:\/bot-learning\.js\?|\/tutorial(?:-ui|-stage|-acting|-voice-pack)?\.js\?|https:\/\/cdnjs\.cloudflare\.com\/ajax\/libs\/three\.js\/)/.test(tag)?tag:'')
      .replace('<head>','<head><script>window.grPracticePage=true</script>');
    res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','X-Frame-Options':'SAMEORIGIN'});res.end(page)
   })

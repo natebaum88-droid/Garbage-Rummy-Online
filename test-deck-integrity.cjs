@@ -14,7 +14,7 @@ const rule=html.slice(html.indexOf('const SU='),html.indexOf('let grRecovery='))
 const solo=html.slice(html.indexOf('function shuf('),html.indexOf('// ---- 3D scene ----'));
 const ui=html.slice(html.indexOf('function grDeckInfo()'),html.indexOf('function render(){'));
 function makeSolo(n){
- const ctx=vm.createContext({G:{ph:'lobby',n,pl:Array.from({length:n},(_,i)=>({k:'p'+i,name:'P'+i}))},P:{pile:[],disc:[]},room:null,me:0,pend:null,staging:[],stageGroups:[],privateMelds:[],selectedForPlay:[],isHost:true,Date:clock,crypto,console:log,render(){},grCheckpoint(){},setInterval(){},CHR:{},pick:a=>a[0]});
+ const ctx=vm.createContext({window:{GRBotLearning:require('./bot-learning')},G:{ph:'lobby',n,pl:Array.from({length:n},(_,i)=>({k:'p'+i,name:'P'+i}))},P:{pile:[],disc:[]},room:null,me:0,pend:null,staging:[],stageGroups:[],privateMelds:[],selectedForPlay:[],isHost:true,Date:clock,crypto,console:log,render(){},grCheckpoint(){},setInterval(){},CHR:{},pick:a=>a[0]});
  vm.runInContext(rule+'\n'+solo+'\n'+ui,ctx);
  vm.runInContext('startGame()',ctx);
  return {debug:()=>({G:ctx.G,P:ctx.P}),deal:h=>ctx.deal(h),act:(s,a)=>ctx.act(s,a),sync:()=>ctx.sync(),buyStockAvailable:()=>ctx.buyStockAvailable(),stockCanDraw:()=>ctx.stockCanDraw(),recycleDiscard:()=>ctx.recycleDiscard(),notice:()=>ctx.grShuffleNotice(),info:()=>ctx.grDeckInfo()};

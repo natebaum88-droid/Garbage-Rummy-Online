@@ -2,6 +2,7 @@
 // Multiplayer authority: these card rules are the same rules used by the solo player.
 // All deck and hand mutations happen here, in one room-local engine.
 const crypto=require('crypto');
+const learning=require('./bot-learning').create(()=>JSON.parse(require('fs').readFileSync(require('path').join(typeof __dirname==='string'?__dirname:process.cwd(),'bot-learning-data.json'),'utf8')),d=>require('fs').writeFileSync(require('path').join(typeof __dirname==='string'?__dirname:process.cwd(),'bot-learning-data.json'),JSON.stringify(d)));
 const SU=['♠','♥','♦','♣'],RK={11:'J',12:'Q',13:'K',14:'A'},BN=['Hank','Grandma Ellie','Cass','Cletus','Professor Reed','Timmy','Captain Jack','Buddy','Ace','Bishop','Cleo'];
 const rk=n=>2+(n%52)%13,su=n=>Math.floor((n%52)/13),wild=n=>rk(n)==2;
 const pts=n=>{const r=rk(n);return r==2?20:r==14?15:r>=10?10:5};
@@ -69,11 +70,11 @@ function updateDeckState(){
  if(G.ph==='play'&&!G.deckError)recycleDiscard();
  G.pn=P.pile.length;G.discardCount=P.disc.length;G.ds=P.disc.slice(-6);G.top=P.disc.length?P.disc[P.disc.length-1]:null;
 }
-function deal(hn){G.turnId++;botBuyKey='';botBuyOffers=[];const N=G.pl.length,nd=Math.ceil(N/2),d=shuf(Array.from({length:nd*52},(_,i)=>i));G.deckCount=nd;G.cardTotal=d.length;G.shuffleCount=0;G.shuffleUntil=0;G.deckError=false;
+function deal(hn){G.pl.forEach(p=>{if(p.bot)p.arm=learning.choose(p.name)});G.turnId++;botBuyKey='';botBuyOffers=[];const N=G.pl.length,nd=Math.ceil(N/2),d=shuf(Array.from({length:nd*52},(_,i)=>i));G.deckCount=nd;G.cardTotal=d.length;G.shuffleCount=0;G.shuffleUntil=0;G.deckError=false;
  G.hands=G.pl.map(()=>d.splice(0,H[hn].n));P.pile=d;let t;for(;;){t=P.pile.pop();if(!wild(t))break;P.pile.splice(Math.floor(Math.random()*(P.pile.length+1)),0,t)}
  P.disc=[];G.waitingOpeningCard=t;G.ready=G.pl.map(p=>!!p.bot);G.melds=[];G.down=G.pl.map(()=>0);G.turn=(hn-1)%N;G.drawn=0;G.open=1;G.buyUntil=0;pendingBuy=null;G.lastDiscarder=-1;G.openBuyer=-1;G.openingDrawPending=0;G.hn=hn;G.ph='ready';G.msg='Arrange your cards, then tap READY. The opening card stays hidden until everyone is ready.';sync()}
-function startGame(){G.statsGameId=crypto.randomUUID();let i=0;while(G.pl.length<G.n){const botName=BN[i%BN.length]||('Bot '+(i+1));G.pl.push({k:'b'+i,name:botName,bot:1});i++} G.sc=G.pl.map(()=>[]);deal(1)}
-function endHand(w){G.pl.forEach((p,s)=>G.sc[s].push(G.hands[s].reduce((a,c)=>a+pts(c),0)));G.ph=G.hn==7?'over':'end';G.w=w;G.msg=G.pl[w].name+' went out!';ev(w,'out')}
+function startGame(){G.statsGameId=crypto.randomUUID();let i=0;const roster=learning.roster();while(G.pl.length<G.n){const botName=roster[i]||('Bot '+(i+1));G.pl.push({k:'b'+i,name:botName,bot:1});i++} G.sc=G.pl.map(()=>[]);deal(1)}
+function endHand(w){G.pl.forEach((p,i)=>{if(p.bot)learning.learn(p.name,p.arm??1,i===w,G.hands[i].reduce((a,c)=>a+pts(c),0))});G.pl.forEach((p,s)=>G.sc[s].push(G.hands[s].reduce((a,c)=>a+pts(c),0)));G.ph=G.hn==7?'over':'end';G.w=w;G.msg=G.pl[w].name+' went out!';ev(w,'out')}
 function ev(s,t){G.ev={s,t};G.eid=(G.eid|0)+1}
 function rm(h,c){h.splice(h.indexOf(c),1)}
 function settlePendingBuy(){if(!pendingBuy||!G||G.ph!=='play')return;const req=pendingBuy;if(G.buyUntil!==req.until||G.open||G.drawn){pendingBuy=null;return}if(Date.now()<G.buyUntil)return;pendingBuy=null;act(req.s,{t:'buy',queued:true})}
@@ -112,13 +113,13 @@ function act(s,a){if(!G||s<0||G.deckError)return;
  else if(a.t=='disc'&&cur&&G.drawn&&h.includes(a.i)){if(wild(a.i))G.msg='Wild 2s can’t be discarded';else if(G.hn===7&&h.length===1)G.msg='Hand 7: play your final card on a meld to go out, not the discard pile';else{rm(h,a.i);P.disc.push(a.i);G.buyUntil=Date.now()+4000;pendingBuy=null;G.lastDiscarder=s;ev(s,'disc');if(!h.length)endHand(s);else{G.turn=(G.turn+1)%G.pl.length;G.turnId++;G.drawn=0;if(Math.random()<.1)ev(s,'chat')}}}
  sync()}
 function bot(){const s=G.turn,h=G.hands[s],q=H[G.hn];
- if(!G.drawn){if(G.buyUntil&&Date.now()<G.buyUntil)return;let f='p';const t=P.disc[P.disc.length-1];if(!G.open&&t!=null&&!G.down[s]&&solve([...h,t],q.q,q.d)&&!solve(h,q.q,q.d))f='d';else if(!G.open&&t!=null&&(CHR[G.pl[s].name]||{}).grab&&!G.down[s]&&h.some(x=>rk(x)==rk(t)&&!wild(x))&&Math.random()<.5)f='d';if(f==='p'&&!stockCanDraw()&&t!=null&&!G.open&&!G.openingDrawPending)f='d';return act(s,{t:'draw',f})}
+ if(!G.drawn){if(G.buyUntil&&Date.now()<G.buyUntil)return;let f='p';const t=P.disc[P.disc.length-1];if(!G.open&&t!=null&&!G.down[s]&&solve([...h,t],q.q,q.d)&&!solve(h,q.q,q.d))f='d';else if(!G.open&&t!=null&&learning.traits(G.pl[s].name,G.pl[s].arm??1).risk>.5&&!G.down[s]&&h.some(x=>rk(x)==rk(t)&&!wild(x))&&Math.random()<.5)f='d';if(f==='p'&&!stockCanDraw()&&t!=null&&!G.open&&!G.openingDrawPending)f='d';return act(s,{t:'draw',f})}
  if(!G.down[s])act(s,{t:'lay'});
  if(G.ph!='play')return;
  if(G.down[s])for(const c of [...G.hands[s]])for(let m=0;m<G.melds.length&&G.ph=='play';m++)if(G.hands[s].includes(c)&&tryAdd(G.melds[m],c)){act(s,{t:'add',i:c,m});break}
  if(G.ph!='play')return;
  const hh=G.hands[s].filter(c=>!wild(c)),sc=c=>pts(c)-7*hh.filter(x=>x!=c&&rk(x)==rk(c)).length-5*hh.filter(x=>su(x)==su(c)&&Math.abs(rk(x)-rk(c))==1).length;
- if(hh.length)act(s,{t:'disc',i:Math.random()<((CHR[G.pl[s].name]||{}).rnd||0)?pick(hh):hh.reduce((b,c)=>sc(c)>sc(b)?c:b,hh[0])})}
+ if(hh.length)act(s,{t:'disc',i:Math.random()<learning.traits(G.pl[s].name,G.pl[s].arm??1).noise?pick(hh):hh.reduce((b,c)=>sc(c)>sc(b)?c:b,hh[0])})}
 function buyDeficit(hand,q){
  const naturals=hand.filter(c=>!wild(c)),w=hand.length-naturals.length;
  let states=[{left:naturals,missing:0,suits:[]}];
@@ -149,7 +150,7 @@ function botBuyTick(){
    const before=buyDeficit(h,q),after=buyDeficit([...h,t],q),gain=before-after;
    if(gain<=0||before===0)return;
    const chance=after===0?.98:Math.max(.12,Math.min(.82,.72-.09*Math.max(0,h.length-q.n)-.045*after));
-   if(Math.random()<chance)botBuyOffers.push({i,at:now+850+Math.random()*2300});
+   if(Math.random()<Math.min(.99,chance*(.55+learning.traits(p.name,p.arm??1).risk)))botBuyOffers.push({i,at:now+850+Math.random()*2300});
   });botBuyOffers.sort((a,b)=>a.at-b.at);
  }
  const offer=botBuyOffers[0];if(!offer||(!G.open&&pendingBuy)||now<(G.open?offer.at:Math.max(offer.at,G.buyUntil)))return;

@@ -27,7 +27,7 @@ const ctx=vm.createContext({window,parent,console,require,module:{exports:{}},in
  tok:'test',G:null,me:-1,isHost:false,ord:[],showM:false,focusM:null,pend:null,privateMelds:[],sel:null,selectedForPlay:[],pitch:0,pitchT:0});
 vm.runInContext(read('game-engine.js'),ctx);vm.runInContext(ui,ctx);ready();
 const g=window.grLesson,click=a=>g.click({target:{closest:()=>({dataset:{a}})}});
-assert.equal(spoken.at(-1).voice.name,'Zira');
+assert.equal(spoken.at(-1).voice.name,'David');
 let count=0;
 while(child){
  assert(++count<=85);

@@ -24,14 +24,14 @@ document.addEventListener('DOMContentLoaded',()=>{
 const T=window.GRTutorial,lesson=T.create({H,buildMelds,tryAdd});
 const S=()=>lesson.state,step=()=>lesson.current(),kind=()=>step().kind;
 let timer,deadline=0,paused=false,remaining=0,closed=false,voiceVersion=0,voice=false;
-try{const pref=localStorage.getItem('gr-tutorial-voice');voice=pref==='voice'||(pref==null&&Object.keys(window.GRVoicePack||{}).length>0)}catch{}
+try{const pref=localStorage.getItem('gr-tutorial-voice');voice=pref!=='text'}catch{}
 const A=window.GRActing;
 const spoken=A.spoken, recordingKey=()=>A.recordingId(S().hn,S().index);
 const localLines=new Map(),pack=window.GRVoicePack||{};
 let speech=null,media=null,context=null,analyzer=null,sourceNode=null,signal=null;
 const ttsOK=()=>!!(window.speechSynthesis&&window.SpeechSynthesisUtterance);
 const voiceOK=()=>ttsOK()||!!window.Audio;
-function lineURL(){return localLines.get(recordingKey())||pack[recordingKey()]||null}
+function lineURL(){return localLines.get(recordingKey())||null}
 function stopTalk(){speech=null}
 function cancelSpeech(){
  voiceVersion++;stopTalk();
@@ -60,7 +60,7 @@ function voiceFor(who){
  const match=v=>who==='male'?male.test(v.name)&&!female.test(v.name):female.test(v.name)||/google us english/i.test(v.name);
  const score=v=>(/natural|neural|enhanced|premium|studio|high quality/i.test(v.name)?100:0)+(/google us english/i.test(v.name)?55:0)+(/samantha|ava|allison|jenny|aria|michelle/i.test(v.name)?25:0)+(/^en[-_]US$/i.test(v.lang)?4:0)+(v.localService?2:0);
  const candidates=pool.filter(match).sort((a,b)=>score(b)-score(a));
- return candidates[0]||pool.find(v=>!v.default)||pool[0]||null;
+ return candidates[0]||null;
 }
 function speak(){
  cancelSpeech();if(!voiceOK())return;
@@ -93,8 +93,8 @@ function speak(){
  }
  if(!ttsOK()){fail();return}
  const u=new SpeechSynthesisUtterance(text);
- const choice=voiceFor(st.speaker);if(choice)u.voice=choice;
- u.lang=choice?.lang||'en-US';u.pitch=st.speaker==='male'?.94:.96;u.rate=st.speaker==='male'?.95:.98;
+ const choice=voiceFor('male');if(!choice){fail();return}u.voice=choice;
+ u.lang=choice?.lang||'en-US';u.pitch=.94;u.rate=.88;
  u.onstart=begin;u.onend=end;
  u.onboundary=e=>{
   if(v!==voiceVersion||e.name==='sentence')return;
@@ -244,14 +244,14 @@ function menu(){
   const b=document.createElement('button');b.textContent=label;
   b.onclick=e=>{e.stopPropagation();resume();fn?.()};panel.append(b);
  }
- const note=document.createElement('small');note.textContent='Joker tutorial · Hand '+S().hn+' of 7';panel.append(note);
+ const note=document.createElement('small');note.textContent='Tutorial · Hand '+S().hn+' of 7';panel.append(note);
  if(voiceOK()){
   button(voice?'Text only':lineURL()?'Read recorded line':'Read aloud (device voice)',()=>{
    voice=!voice;try{localStorage.setItem('gr-tutorial-voice',voice?'voice':'text')}catch{}
    if(voice)speak();
   });
   button('Replay instruction',speak);
-  if(window.Audio)button('Attach recording for this prompt',attachRecordedLine);
+  
  }
  if(['group','add','discard'].includes(kind())&&!pend)button('Hint · select cards',()=>{act('hint');S().feedback='';caption()});
  button('Resume',()=>{if(voice)speak()});
@@ -262,7 +262,7 @@ const home=()=>innerWidth>innerHeight?-.415:-.37;
 pitch=pitchT=home();
 document.body.classList.add('gr-lesson');
 lesson.start();
-window.grSeatJokers();
+
 window.grLesson={home,acting,send,select,add,click,caption,menu,kind,speaker:()=>step().speaker,
  pile:p=>p==='d'&&['opening-buy','queue-buy'].includes(kind())?act('buy'):send({t:'draw',f:p}),
  offer:()=>['opening-buy','opening-pass','queue-buy','buy-wait','take'].includes(kind()),

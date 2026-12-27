@@ -45,7 +45,7 @@ function create(rules){
   const fill=()=>{for(let c=0;c<104;c++)if(!used.has(c)){used.add(c);return c}throw Error('Out of cards')};
   for(let i=1;i<4;i++)while(botHands[i].length<H[hn].n)botHands[i].push(fill());
   if(own.length!==H[hn].n)throw Error('Wrong starting hand '+hn);
-  const step=(kind,speaker,text,more={})=>moves.push({kind,speaker,text,...more});
+  const step=(kind,speaker,text,more={})=>moves.push({kind,speaker:'male',text,...more});
   const first=(hn-1)%4;
   step('ready','female',cfg.intro+' Tap Ready.');
   if(cfg.buy==='opening'){
@@ -151,7 +151,7 @@ function create(rules){
    state.melds=table;state.private=[];return next();
   }
   if(st.kind==='add'&&type==='add'){
-   if(state.selected[0]!==st.card)return fail('Choose the card the Joker named first.');
+   if(state.selected[0]!==st.card)return fail('Choose the card the instruction named first.');
    if(payload.meld!==st.meld)return fail('Try the matching group instead.');
    const old=state.melds[st.meld],m=extend(old,st.card,payload.direction);
    if(!m)return fail('That card cannot fit there.');
