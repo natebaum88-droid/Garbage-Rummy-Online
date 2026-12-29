@@ -1,20 +1,11 @@
-Garbage Rummy  |  Family box artwork
+GARBAGE RUMMY - UPDATED ONLINE APP PACKAGE
 
-The game uses the family cover on the tuck box, the tin-can artwork on the card backs, and the matching square cover for the app icon. This release keeps the family portraits, number cards, game rules, bot behavior and seat selection.
+This package includes the latest four-second BUY CARD / TAKE IT rules, opening-card bonus draw, and no Sort button.
 
-To update an existing copy of the family portrait build, replace these files in the game root and redeploy the server.
+IMPORTANT: Opening the existing Render URL will still show the old version until you replace the files in your GitHub repository and Render successfully redeploys.
 
-index.html
-server.js
-sw.js
-manifest.webmanifest
-icon.svg
-icon-192.png
-icon-512.png
-icon-maskable-512.png
-apple-touch-icon.png
-favicon-32.png
+Upload the CONTENTS of this ZIP (index.html, server.js, package.json, voice.js, sw.js, manifest.webmanifest, icon.svg, icon-192.png, icon-512.png) to the repository ROOT, not into a subfolder. Commit changes. In Render, check Deploys and wait for Live. Then refresh Chrome.
 
-You can also deploy this full project with the existing hosting settings. Keep the current environment variables and any stored data. No new database step is needed for the art update. The start command is npm start after installing the dependencies with npm ci.
+Android Chrome: menu > Install app. If cached, close existing tabs or clear site data.
 
-After deployment, refresh the page. If a saved Home Screen icon still shows the old art, open the current site in the browser and add a fresh shortcut. Some phones save the icon at install time.
+Online rooms require the supplied Node.js WebSocket server; voice requires microphone permission and may require a TURN server on some networks. Multiplayer and voice have not been verified on two real phones.

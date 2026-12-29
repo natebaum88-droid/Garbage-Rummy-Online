@@ -218,9 +218,6 @@ async function social(req,res){
  const players=[...profiles.values()].filter(q=>q!==p&&(Date.now()-(sessions.get(q.id)||0)<45000||p.friends.includes(q.id)||p.requests.includes(q.id)||q.requests.includes(id))).map(q=>({id:q.id,name:q.name,avatar:q.avatar,online:Date.now()-(sessions.get(q.id)||0)<45000,inGame:Date.now()-(sessions.get(q.id)||0)<45000&&!!q.inGame,friend:p.friends.includes(q.id),canSpectate:mutualFriends(id,q.id)&&!!activeFriendRoom(q.id),incoming:p.requests.includes(q.id),pending:q.requests.includes(id)}));await saveCloud();reply(200,{players,invites:incomingInvites,friendCode:code(p),name:p.name,avatar:p.avatar,party:groupInfo,spectate}); for(const r of rooms.values()){voicePolicies(r);recheckWatchers(r)}
  }catch(e){console.error(e.message);reply(500,{error:'Social service unavailable'})}
 }
-types['/apple-touch-icon.png']='image/png';
-types['/favicon-32.png']='image/png';
-types['/icon-maskable-512.png']='image/png';
 types['/bot-ai.js']='application/javascript';
 types['/comms.js']='application/javascript';
 types['/spectator.js']='application/javascript';

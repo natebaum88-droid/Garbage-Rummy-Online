@@ -1,0 +1,38 @@
+GARBAGE RUMMY — Table Meld Visibility Fix
+
+Base: Garbage_Rummy_Adaptive_Bots_Seat_Update.zip.
+This update fixes the reported transparent meld rectangles that showed a
+different view of the room in place of the cards.
+
+Changes
+- Opponents' face-up cards and private staged groups are drawn from the
+  same original card images as the Melds viewer, on opaque backgrounds.
+- Their positions follow the existing 3D table coordinates and camera.
+- Consecutive groups belonging to one player are spaced apart when their
+  projected positions would overlap. On compact screens they may scale
+  down to stay clear of the HUD/hand; the complete Melds viewer remains.
+- Tap to inspect, tap with a selected card, drag and drop, and legal-fit
+  highlighting retain the original meld indexes and game actions.
+- The existing room panorama is explicitly rendered behind game objects.
+- The player's public meld tray, card art, deck rules, scoring, bot
+  personalities/learning, seat selection, multiplayer and voice logic are
+  otherwise unchanged. No server or database changes are required.
+
+Deploy
+If the adaptive-bots/seat update is already deployed, back up the current
+repository and replace its root index.html with this package's index.html.
+Otherwise deploy all files in this ZIP. For the hosted online game, finish
+any active game before deploying, then reload the game on each device.
+A hosting restart may close active rooms. Follow the prior SETUP.txt
+instructions for a fresh installation.
+
+Validation
+- All existing automated game, deck, reconnect, spectator, room and
+  adaptive-bot checks passed, plus the new DOM meld-rendering regression.
+- Tested the actual rendered page in emulated portrait and landscape
+  Chromium viewports: original art loaded, both groups were visible,
+  tapping the group opened the viewer, tap-to-add and drag-to-add sent
+  the correct card/target index, panning away and back and returning to
+  the living room worked, and an empty meld list removed the cards.
+- The live hosted deployment and the reported physical Android phone
+  have not been tested. Please confirm the fix after updating.
