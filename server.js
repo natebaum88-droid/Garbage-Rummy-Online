@@ -249,8 +249,10 @@ async function social(req,res){
  }
  if(d.action==='notifyOnline'){
   if(!other||!mutualFriends(id,other.id))return reply(403,{error:'Only accepted friends can be notified.'});
-  const now=Date.now();p.sentNudges=(p.sentNudges||[]).filter(x=>now-x.at<3600000);
-  if(p.sentNudges.some(x=>x.to===other.id&&now-x.at<1800000)||p.sentNudges.length>=8)return reply(429,{error:'Please wait before sending another notification.'});
+  const now=Date.now();p.sentNudges=(p.sentNudges||[]).filter(x=>now-x.at<8000);
+  const latest=p.sentNudges.filter(x=>x.to===other.id).reduce((at,x)=>Math.max(at,x.at),-Infinity);
+  const retrySeconds=Math.ceil((8000-(now-latest))/1000);
+  if(retrySeconds>0)return reply(429,{error:'Please wait '+retrySeconds+' second'+(retrySeconds===1?'':'s')+' before notifying this friend again.'});
   p.sentNudges.push({to:other.id,at:now});
   other.nudges=(other.nudges||[]).filter(x=>x.from!==id&&x.expires>now);
   other.nudges.push({id:crypto.randomUUID(),from:id,expires:now+86400000});other.nudges=other.nudges.slice(-30);save();
