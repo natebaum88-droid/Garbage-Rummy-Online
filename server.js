@@ -9,9 +9,61 @@ const botMemory=GRBots.createMemory(learned,data=>{botData=data;if(botWriteTimer
 const GAME_PROTOCOL=2;
 const PORT=Number(process.env.PORT||3000),rooms=new Map();
 const types={'/':'text/html; charset=utf-8','/index.html':'text/html; charset=utf-8','/voice.js':'application/javascript','/sw.js':'application/javascript','/manifest.webmanifest':'application/manifest+json','/icon.svg':'image/svg+xml','/icon-192.png':'image/png','/icon-512.png':'image/png'};
-const crypto=require('crypto');
+const crypto=require('crypto'),WebPush=require('./web-push'),pushConfig=WebPush.config();
 const profiles=new Map(), sessions=new Map(), invites=new Map(), parties=new Map(), partyOf=new Map();
 const closedRoomCodes=new Map();
+// Private, time-limited friend requests. They are independent of the current
+// room so an accepted next-game plan survives both players leaving that room.
+const playRequests=new Map(),playJoinTickets=new Map();
+const online=id=>Date.now()-(sessions.get(id)||0)<45000;
+function playerRoom(id){
+ for(const r of rooms.values())if([...r.clients].some(w=>validPlayer(r,w)&&w.friendIdentity===id))return r;
+ return null;
+}
+function currentGame(r){return r?.game.snapshot(r.hostKey)?.statsGameId||null}
+function canJoinRequest(q){
+ const r=q.room;
+ if(!r||rooms.get(r.code)!==r||playerRoom(q.to)!==r||playerRoom(q.from)||profiles.get(q.from)?.inGame||!validPlayer(r,r.host)||q.gameId&&currentGame(r)!==q.gameId)return false;
+ const state=r.game.publicState();
+ return state.ph==='lobby'?state.players.length<16:['ready','play','end'].includes(state.ph)&&state.players.some(p=>p.bot);
+}
+function availableForNext(id){return online(id)&&!profiles.get(id)?.inGame&&!playerRoom(id)}
+function cleanPlayRequests(){
+ const now=Date.now();
+ for(const [key,q] of playRequests){
+  if(q.expires<=now||!mutualFriends(q.from,q.to)){playRequests.delete(key);continue}
+  if(['pending','host','join'].includes(q.state)&&q.room&&(!rooms.has(q.room.code)||rooms.get(q.room.code)!==q.room||q.gameId&&currentGame(q.room)!==q.gameId)){
+   if(q.state==='pending'){q.room=null;q.gameId=null}else{q.state='closed';q.expires=now+600000}
+  }
+ }
+ for(const [key,t] of playJoinTickets)if(t.expires<=now||!playRequests.has(t.request.id)||t.request.state!=='join')playJoinTickets.delete(key);
+}
+function newPlayRequest(from,to){
+ const room=playerRoom(to);
+ const q={id:crypto.randomUUID(),from,to,room,gameId:currentGame(room),created:Date.now(),expires:Date.now()+600000,state:'pending'};
+ playRequests.set(q.id,q);return q;
+}
+function closePlayRequest(q){q.state='closed';q.expires=Date.now()+600000}
+function approvePlayRequest(q){
+ if(!canJoinRequest(q))return false;
+ q.state='join';q.expires=Date.now()+120000;return true;
+}
+function playRequestsFor(id){
+ return [...playRequests.values()].filter(q=>q.from===id||q.to===id||q.state==='host'&&q.room?.host.friendIdentity===id).map(q=>{
+  const role=q.from===id?'from':q.to===id?'to':'host',other=profiles.get(role==='from'?q.to:q.from);
+  return {id:q.id,role,state:q.state,name:other?.name||'Friend',avatar:other?.avatar,friendName:profiles.get(q.to)?.name||'Friend',
+   friendId:role==='from'?q.to:q.from,canJoin:['pending','host','join'].includes(q.state)&&canJoinRequest(q),readyNext:q.state==='next'&&availableForNext(q.from)&&availableForNext(q.to)};
+ });
+}
+function nextParty(q,host){
+ if(q.state!=='next'||![q.from,q.to].includes(host)||!availableForNext(q.from)||!availableForNext(q.to))return 'Both players must finish their current games and be online.';
+ const members=[q.from,q.to];
+ if(members.some(x=>partyOf.has(x)))return 'Leave your existing game group before starting the next game.';
+ const group={id:crypto.randomUUID(),members,accepted:[],host,launched:true,launchedAt:Date.now()};
+ do{group.code=crypto.randomBytes(4).toString('hex')}while(rooms.has('rummy-'+group.code)||roomWasEnded('rummy-'+group.code));
+ parties.set(group.id,group);for(const x of members)partyOf.set(x,group.id);
+ q.state='launched';q.expires=Date.now()+600000;return null;
+}
 function markRoomEnded(code){
  closedRoomCodes.delete(code);closedRoomCodes.set(code,Date.now()+86400000);
  while(closedRoomCodes.size>10000)closedRoomCodes.delete(closedRoomCodes.keys().next().value);
@@ -171,7 +223,8 @@ async function social(req,res){
  if(!p){if(d.action!=='presence')return reply(403,{});p={id,name:'Player',friends:[],requests:[]};profiles.set(id,p);save()}
  if(p.accountId&&p.accountId!==account?.id)return reply(401,{error:'Sign in to your linked account.'});
  if(account){if([...profiles.values()].some(q=>q!==p&&q.accountId===account.id))return reply(409,{error:'This account is linked to another browser identity.'});p.accountId=account.id;p.username=account.username||null;save()}
- if(d.action==='presence'){const name=String(account?.display_name||d.name||'').trim().slice(0,24);if(name&&name!==p.name){p.name=name;save()}sessions.set(id,Date.now());p.inGame=d.gameStatus==='game';bindFriendConnection(d.connectionProof,id)}
+ if(d.action==='presence'){const name=String(account?.display_name||d.name||'').trim().slice(0,24);if(name&&name!==p.name){p.name=name;save()}}
+ if(d.action==='presence'||['requestPlay','respondPlay','claimPlay','startNextGame','cancelPlay'].includes(d.action)){sessions.set(id,Date.now());p.inGame=d.gameStatus==='game';bindFriendConnection(d.connectionProof,id)}
  if(d.action==='avatar'){if(!account)return reply(401,{error:'Sign in to upload a profile picture.'});if(typeof d.target!=='string'||d.target.length>12000||!/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(d.target))return reply(400,{error:'Invalid picture.'});p.avatar=d.target;save()}
  const code=q=>q.username||q.id.slice(0,12).toUpperCase();
  const matches=d.action==='requestCode'?[...profiles.values()].filter(q=>code(q).toLowerCase()===String(d.target||'').trim().toLowerCase()):[];
@@ -182,6 +235,67 @@ async function social(req,res){
  if(d.action==='decline'){p.requests=p.requests.filter(x=>x!==other.id);save()}
  if(d.action==='remove'){p.friends=p.friends.filter(x=>x!==other.id);other.friends=other.friends.filter(x=>x!==id);save()}}
  for(const [key,v] of invites)if(Date.now()-v.created>600000)invites.delete(key);
+ cleanPlayRequests();let playJoin=null,nudgeResult=null;
+ if(d.action==='pushSubscribe'){
+  if(!pushConfig)return reply(503,{error:'Device notifications are not configured on the game server.'});
+  const sub=WebPush.subscription(d.subscription);
+  if(!sub)return reply(400,{error:'This browser push subscription is invalid.'});
+  // A device belongs to the currently consenting identity only.
+  for(const q of profiles.values())q.pushDevices=(q.pushDevices||[]).filter(x=>x.endpoint!==sub.endpoint);
+  p.pushDevices=[...(p.pushDevices||[]),sub].slice(-5);save();
+ }
+ if(d.action==='pushUnsubscribe'){
+  p.pushDevices=(p.pushDevices||[]).filter(x=>x.endpoint!==d.endpoint);save();
+ }
+ if(d.action==='notifyOnline'){
+  if(!other||!mutualFriends(id,other.id))return reply(403,{error:'Only accepted friends can be notified.'});
+  const now=Date.now();p.sentNudges=(p.sentNudges||[]).filter(x=>now-x.at<3600000);
+  if(p.sentNudges.some(x=>x.to===other.id&&now-x.at<1800000)||p.sentNudges.length>=8)return reply(429,{error:'Please wait before sending another notification.'});
+  p.sentNudges.push({to:other.id,at:now});
+  other.nudges=(other.nudges||[]).filter(x=>x.from!==id&&x.expires>now);
+  other.nudges.push({id:crypto.randomUUID(),from:id,expires:now+86400000});other.nudges=other.nudges.slice(-30);save();
+  const devices=other.pushDevices||[],body=p.name+' is online and would like to play Garbage Rummy.';
+  const results=pushConfig?await Promise.all(devices.map(sub=>WebPush.send(pushConfig,sub,{type:'friend-online',body,tag:id.slice(0,24)}))):[];
+  other.pushDevices=devices.filter((_,i)=>!results[i]?.expired);save();
+  nudgeResult={accepted:results.filter(r=>r.accepted).length}; // provider acceptance is not delivery
+ }
+ if(d.action==='dismissNudge'){p.nudges=(p.nudges||[]).filter(x=>x.id!==d.target);save()}
+ if(d.action==='requestPlay'){
+  if(!other||!mutualFriends(id,other.id)||!online(other.id)||!(other.inGame||playerRoom(other.id)))return reply(409,{error:'Your friend is no longer in a game.'});
+  if([...playRequests.values()].some(q=>q.from===id&&q.to===other.id&&['pending','host','join','next'].includes(q.state)))return reply(409,{error:'You already have a request with this friend.'});
+  if([...playRequests.values()].some(q=>q.from===id&&q.to===other.id&&Date.now()-q.created<60000))return reply(429,{error:'Please wait before requesting again.'});
+  if([...playRequests.values()].filter(q=>q.from===id&&['pending','host','join','next'].includes(q.state)).length>=10)return reply(429,{error:'Too many pending game requests.'});
+  newPlayRequest(id,other.id);
+ }
+ if(d.action==='respondPlay'){
+  const q=playRequests.get(d.target),choice=d.choice;
+  if(!q)return reply(409,{error:'This request has expired.'});
+  const recipient=q.to===id&&q.state==='pending';
+  const host=q.state==='host'&&q.room?.host.friendIdentity===id&&validPlayer(q.room,q.room.host);
+  if(!recipient&&!host)return reply(403,{error:'This request is not yours to answer.'});
+  if(choice==='disregard')closePlayRequest(q);
+  else if(choice==='next'&&recipient){q.state='next';q.expires=Date.now()+14400000}
+  else if(choice==='join'){
+   if(!canJoinRequest(q))return reply(409,{error:'Joining now is unavailable. Ask to play the next game instead.'});
+   if(host||q.room.host.friendIdentity===id)approvePlayRequest(q);
+   else if(q.room.host.friendIdentity){q.state='host';q.expires=Date.now()+180000}
+   else return reply(409,{error:'The host must be online and connected to Friends.'});
+  }else return reply(400,{error:'Invalid response.'});
+ }
+ if(d.action==='cancelPlay'){
+  const q=playRequests.get(d.target);if(!q||![q.from,q.to].includes(id))return reply(403,{error:'Request not found.'});closePlayRequest(q);
+ }
+ if(d.action==='claimPlay'){
+  const q=playRequests.get(d.target);
+  if(!q||q.from!==id||q.state!=='join'||!canJoinRequest(q)||!/^[a-f0-9]{16}$/.test(d.seatKey||''))return reply(409,{error:'The approved seat is no longer available.'});
+  for(const [k,t] of playJoinTickets)if(t.request===q)playJoinTickets.delete(k);
+  const ticket=crypto.randomBytes(32).toString('hex');playJoinTickets.set(ticket,{request:q,seat:d.seatKey,expires:Math.min(q.expires,Date.now()+60000)});
+  playJoin={ticket,code:q.room.code.slice(6)};
+ }
+ if(d.action==='startNextGame'){
+  const q=playRequests.get(d.target);if(!q||![q.from,q.to].includes(id))return reply(403,{error:'Request not found.'});
+  const error=nextParty(q,id);if(error)return reply(409,{error});
+ }
  let party=parties.get(partyOf.get(id));
  if(d.action==='invite'){
   if(!other||!p.friends.includes(other.id)||!other.friends.includes(id))return reply(403,{error:'Only accepted friends can be invited.'});
@@ -215,7 +329,7 @@ async function social(req,res){
  }
  const incomingInvites=[...invites.values()].filter(v=>v.to===id&&p.friends.includes(v.from)&&!parties.get(v.party)?.launched).map(v=>({key:v.key,name:profiles.get(v.from)?.name||'Friend',avatar:profiles.get(v.from)?.avatar}));
  const groupInfo=party?{id:party.id,host:party.host===id,members:party.members.map(x=>profiles.get(x)?.name||'Player'),hostName:profiles.get(party.host)?.name,code:party.code,ready:!!rooms.get('rummy-'+party.code)}:null;
- const players=[...profiles.values()].filter(q=>q!==p&&(Date.now()-(sessions.get(q.id)||0)<45000||p.friends.includes(q.id)||p.requests.includes(q.id)||q.requests.includes(id))).map(q=>({id:q.id,name:q.name,avatar:q.avatar,online:Date.now()-(sessions.get(q.id)||0)<45000,inGame:Date.now()-(sessions.get(q.id)||0)<45000&&!!q.inGame,friend:p.friends.includes(q.id),canSpectate:mutualFriends(id,q.id)&&!!activeFriendRoom(q.id),incoming:p.requests.includes(q.id),pending:q.requests.includes(id)}));await saveCloud();reply(200,{players,invites:incomingInvites,friendCode:code(p),name:p.name,avatar:p.avatar,party:groupInfo,spectate}); for(const r of rooms.values()){voicePolicies(r);recheckWatchers(r)}
+ const players=[...profiles.values()].filter(q=>q!==p&&(Date.now()-(sessions.get(q.id)||0)<45000||p.friends.includes(q.id)||p.requests.includes(q.id)||q.requests.includes(id))).map(q=>({id:q.id,name:q.name,avatar:q.avatar,online:Date.now()-(sessions.get(q.id)||0)<45000,inGame:Date.now()-(sessions.get(q.id)||0)<45000&&!!q.inGame,friend:p.friends.includes(q.id),canSpectate:mutualFriends(id,q.id)&&!!activeFriendRoom(q.id),incoming:p.requests.includes(q.id),pending:q.requests.includes(id)}));await saveCloud();reply(200,{players,invites:incomingInvites,friendCode:code(p),name:p.name,avatar:p.avatar,party:groupInfo,spectate,playRequests:playRequestsFor(id),playJoin,pushPublicKey:pushConfig?.publicKey||null,nudges:(p.nudges||[]).filter(x=>x.expires>Date.now()&&mutualFriends(id,x.from)).map(x=>({id:x.id,name:profiles.get(x.from)?.name||'Friend',friendId:x.from})),nudgeResult}); for(const r of rooms.values()){voicePolicies(r);recheckWatchers(r)}
  }catch(e){console.error(e.message);reply(500,{error:'Social service unavailable'})}
 }
 types['/bot-ai.js']='application/javascript';
@@ -262,7 +376,7 @@ function gameAction(r,w,d){
  sendGameState(r,w);
  send(w,{type:'event',event:'action-result',data:{id,error}});
 }
-function validPlayer(r,w){return !w.spectator&&r.playerKeys.has(w.identity)&&w.readyState===WebSocket.OPEN}
+function validPlayer(r,w){return !!w&&!w.spectator&&r.playerKeys.has(w.identity)&&w.readyState===WebSocket.OPEN}
 function pairGrant(r,a,b){const spec=a.spectator?a:b,player=a.spectator?b:a;if(a.spectator===b.spectator||!validPlayer(r,player)||!watchAllowed(spec.watchGrant,r))return null;return spec.permissions?.get(player.identity)||null}
 function updateComms(r){for(const w of r.clients){const peers=[];for(const p of r.clients){if(p===w||p.readyState!==WebSocket.OPEN)continue;const g=pairGrant(r,w,p);if(g&&(g.chat||g.voice))peers.push({id:p.identity,name:p.spectator?profiles.get(p.watchGrant.viewer)?.name||'Spectator':r.publicState?.players.find(q=>q.key===p.identity)?.name||'Player',...g})}send(w,{type:'event',event:'spectator-peers',data:peers})}voicePolicies(r)}
 function specEvent(r,w,m){const d=m.data||{},sendEvent=(p,event,data)=>send(p,{type:'event',event,data}),err=text=>sendEvent(w,'spectator-notice',{text});
@@ -312,8 +426,10 @@ wss.on('connection',ws=>{
    if(room)return;
    if(m.protocol!==GAME_PROTOCOL)return send(ws,{type:'error',message:'Game update required. Close and reopen the game on every device.',fatal:true});
    const grant=m.spectator&&typeof m.watchTicket==='string'?watchTickets.get(m.watchTicket):null;
+   const admission=!m.resume&&!m.spectator&&!m.host&&typeof m.joinTicket==='string'?playJoinTickets.get(m.joinTicket):null;
+   if(m.joinTicket&&!m.resume&&(!admission||admission.expires<=Date.now()||admission.seat!==m.key||admission.request.state!=='join'||!mutualFriends(admission.request.from,admission.request.to)||!canJoinRequest(admission.request)))return send(ws,{type:'error',message:'The approved join request has expired or the game is full.',fatal:true});
    if(m.spectator&&(!grant||m.host||!watchAllowed(grant,grant.room)))return send(ws,{type:'error',message:'Open Friends and select an available friend to spectate.'});
-   const code=grant?grant.room.code:String(m.code||'').toLowerCase().replace(/[^a-z0-9-]/g,'').slice(0,48);
+   const code=grant?grant.room.code:admission?admission.request.room.code:String(m.code||'').toLowerCase().replace(/[^a-z0-9-]/g,'').slice(0,48);
    if(!code)return send(ws,{type:'error',message:'Invalid room'});
    room=rooms.get(code);
    if(!room&&roomWasEnded(code))return send(ws,{type:'error',message:'This game room has ended. Create a new room.',fatal:true});
@@ -323,6 +439,11 @@ wss.on('connection',ws=>{
    if(m.host&&room&&room.hostKey!==identity){room=null;return send(ws,{type:'error',message:'Room already exists'})}
    if(!room){if(!m.host)return send(ws,{type:'error',message:'Host has not created this room'});room={host:ws,hostKey:identity,clients:new Set(),code,allowSpectators:false,publicState:null,playerKeys:new Set([identity]),seatSecrets:new Map(),actionIds:new Map()};rooms.set(code,room);const created=room;room.game=createGame(identity,()=>publishRoom(created),botMemory)}
    if(room.seatSecrets.has(identity)&&room.seatSecrets.get(identity)!==secret||m.resume&&!room.playerKeys.has(identity)||m.spectator&&room.playerKeys.has(identity)){room=null;return send(ws,{type:'error',message:'Seat credentials do not match an active player.'})}
+   if(admission&&!m.resume){
+    const q=admission.request,profile=profiles.get(q.from);
+    if(room.playerKeys.has(identity)||!(room.game.phase==='lobby'?room.game.join(identity,profile?.name,profile?.avatar):room.game.promote(identity,profile?.name,profile?.avatar))){room=null;return send(ws,{type:'error',message:'No seat is available.',fatal:true})}
+    playJoinTickets.delete(m.joinTicket);q.state='joined';q.expires=Date.now()+600000;ws.friendIdentity=q.from;
+   }
    if(!m.spectator&&room.game.phase!=='lobby'&&!room.playerKeys.has(identity)){room=null;return send(ws,{type:'error',message:'Game already started. Rejoin with your original device or request a bot seat.',fatal:true})}
    if(!m.spectator&&room.game.phase==='lobby'&&!room.playerKeys.has(identity)&&room.playerKeys.size>=16){room=null;return send(ws,{type:'error',message:'Room is full.',fatal:true})}
    // A reconnect with the original secret supersedes a stale socket (mobile Wi-Fi/cellular handoff).

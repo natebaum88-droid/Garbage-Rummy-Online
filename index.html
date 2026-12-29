@@ -33,6 +33,18 @@ table{width:100%;border-collapse:collapse}td,th{padding:3px;text-align:center}h1
 .buy-spotlight .buy-info{display:flex;flex-direction:column;gap:8px;text-align:center;min-width:130px}.buy-spotlight .buy-clock{font-size:26px;color:#ffe39a;font-weight:800}.buy-spotlight .buy-info small{font-size:12px}.buy-spotlight button{font-size:17px;background:#e2ad31}.buy-spotlight button:disabled{opacity:.5}
 @media(max-width:380px){.buy-spotlight{gap:8px;padding:9px}.buy-spotlight .big-discard{width:78px;height:110px;font-size:24px}.buy-spotlight .big-discard .pip{font-size:38px}}
 </style><link rel="manifest" href="/manifest.webmanifest"><meta name="theme-color" content="#24170f"><meta name="apple-mobile-web-app-capable" content="yes"><style>.buy-spotlight .gr-art-discard{padding:0;border:0;object-fit:fill;background:none}.mc.gr-art-mini,.mp2 .mc.gr-art-mini{width:36px;height:50px;padding:0;object-fit:fill;vertical-align:middle;background:none;border-radius:4px}</style><style>
+/* Public melds are opaque DOM card faces projected from their table seats.
+   Keep them above the photo canvas but below the existing HUD and hand tray. */
+#gr-public-melds{position:fixed;inset:0;pointer-events:none;overflow:hidden;user-select:none}
+#gr-public-melds[hidden],body.gr-living-active #gr-public-melds{display:none!important}
+.gr-public-owner{position:absolute;display:flex;flex-direction:column;align-items:center;gap:4px;pointer-events:none;transform:translate(-50%,-50%)}
+.gr-public-owner[hidden]{display:none!important}
+.gr-public-meld{display:flex;flex:none;align-items:center;padding:3px;border:1px solid #d8aa60;border-radius:5px;background:#332013;box-shadow:0 2px 4px #160d06a8;cursor:pointer;pointer-events:auto;touch-action:manipulation;overflow:hidden;isolation:isolate}
+.gr-public-meld.fits{background:#224831;border-color:#a3f9b6;box-shadow:0 0 0 1px #a3f9b6}
+.gr-public-meld:focus-visible{outline:2px solid #ffd986;outline-offset:2px}
+.gr-public-meld .gr-mface{background:#fff5d9;overflow:visible;pointer-events:none}
+.gr-public-meld .gr-mface img{background:#fff5d9}
+.gr-public-meld .gr-index{font-size:calc(var(--gr-pip) * .82)}
  /* Opaque HTML card faces are projected from the existing table positions.
     Do not use WebGL canvas textures for the melds: some mobile GPUs composite
     those rectangles as holes through to the canvas's alternate room photo. */
@@ -42,7 +54,7 @@ table{width:100%;border-collapse:collapse}td,th{padding:3px;text-align:center}h1
  .gr-world-meld[hidden]{display:none!important}
  .gr-world-meld.fits{border-color:#f9d35b;background:#554320;box-shadow:0 0 7px #ffce4e}
  .gr-world-meld.gr-private-world-meld{pointer-events:none}
- .gr-world-meld .gr-mface{background:#fff5d9;pointer-events:none}
+ .gr-world-meld .gr-mface{background:#fff5d9}
  .gr-world-meld .gr-mface img{background:#fff5d9;box-shadow:-1px 0 1px #4c291c;object-fit:fill;border-radius:2px}
  .gr-world-meld .gr-index{font-size:calc(var(--gr-pip) * .80);padding:1px 0 2px}
  #gr-my-melds[hidden],.gr-meld-viewer[hidden],body.gr-living-active #gr-my-melds,body.gr-living-active .gr-meld-viewer{display:none!important}
@@ -142,7 +154,7 @@ table{width:100%;border-collapse:collapse}td,th{padding:3px;text-align:center}h1
 
 <script>
 // All online actions are sent to the room's server, not to a host phone.
-window.FamilyRooms={async join(code,host,spectator=false,watchTicket=null,resume=false){
+window.FamilyRooms={async join(code,host,spectator=false,watchTicket=null,resume=false,joinTicket=null){
  return new Promise((resolve,reject)=>{
   let ws=null,ready=false,ever=false,closed=false,delay=500,retry=null,joinTimer=null;
   const callbacks={};
@@ -163,10 +175,10 @@ window.FamilyRooms={async join(code,host,spectator=false,watchTicket=null,resume
    let sock;try{sock=new WebSocket((location.protocol==='https:'?'wss://':'ws://')+location.host+'/ws')}catch(e){if(!ever){closed=true;reject(e)}else schedule();return}
    ws=sock;ready=false;
    joinTimer=setTimeout(()=>{if(ws!==sock||ready)return;if(!ever){closed=true;drop();reject(Error('Could not connect to the game server. Try again.'))}else{drop();schedule();delay=Math.min(8000,delay*2)}},10000);
-   sock.onopen=()=>{if(ws!==sock||closed)return;sock.send(JSON.stringify({type:'join',protocol:2,code,host,spectator,watchTicket,resume,key:tok,secret:grSeatSecret}))};
+   sock.onopen=()=>{if(ws!==sock||closed)return;sock.send(JSON.stringify({type:'join',protocol:2,code,host,spectator,watchTicket,resume,joinTicket:resume?null:joinTicket,key:tok,secret:grSeatSecret}))};
    sock.onmessage=e=>{
     if(ws!==sock||closed)return;let m;try{m=JSON.parse(e.data)}catch{return}
-    if(m.type==='ready'){if(m.protocol!==2){closed=true;drop();if(ever)fire('error',{message:'The game server needs the multiplayer update.'});else reject(Error('The game server needs the multiplayer update.'));return}clearTimeout(joinTimer);ready=true;api.presenceProof=m.presenceProof||null;delay=500;if(!ever){ever=true;resolve(api)}else{fire('reconnect',{});window.dispatchEvent(new Event('gr-reconnect'))}return}
+    if(m.type==='ready'){if(m.protocol!==2){closed=true;drop();if(ever)fire('error',{message:'The game server needs the multiplayer update.'});else reject(Error('The game server needs the multiplayer update.'));return}clearTimeout(joinTimer);ready=true;api.presenceProof=m.presenceProof||null;if(joinTicket){resume=true;joinTicket=null}delay=500;if(!ever){ever=true;resolve(api)}else{fire('reconnect',{});window.dispatchEvent(new Event('gr-reconnect'))}return}
     if(m.type==='event'){if(m.event==='seat-replaced'){closed=true;drop();fire('seat-replaced',m.data);return}fire(m.event,m.data);return}
     if(m.type==='error'){
      if(!ever){closed=true;drop();reject(Error(m.message));return}
@@ -499,6 +511,8 @@ sc.background=null;
 // The panorama is a 2:1 equirectangular photograph, not a flat background.
 panoramaTexture.mapping=THREE.UVMapping;
 const grRoomSphere=new THREE.Mesh(new THREE.SphereGeometry(22,64,32),new THREE.MeshBasicMaterial({map:panoramaTexture,side:THREE.BackSide,depthWrite:false,depthTest:false,fog:false}));
+// The room is only a background; render it first and never let it mask cards.
+grRoomSphere.renderOrder=-1000;grRoomSphere.material.depthTest=false;
 panoramaTexture.wrapS=THREE.RepeatWrapping;panoramaTexture.repeat.x=-1;panoramaTexture.offset.x=1;grRoomSphere.rotation.y=Math.PI/2;grRoomSphere.rotation.x=.06;
 grRoomSphere.renderOrder=-1000;sc.add(grRoomSphere);
 // Photo room mode: remove all synthetic room and tabletop scenery. Keep lights and camera.
@@ -640,6 +654,10 @@ function syncOrder(){const h=((G&&G.hands&&G.hands[me])||[]).filter(x=>!privateM
 function labelPlane(words,w,h){const c=document.createElement('canvas');c.width=256;c.height=256;const q=c.getContext('2d');q.fillStyle='#f8ddb0';q.font='bold 36px system-ui';q.textAlign='center';words.split('\n').forEach((line,i)=>q.fillText(line,128,105+i*48));const t=new THREE.CanvasTexture(c);const o=new THREE.Mesh(new THREE.PlaneGeometry(w,h),new THREE.MeshBasicMaterial({map:t,transparent:true,depthTest:true,depthWrite:false,side:THREE.DoubleSide}));o.rotation.x=-Math.PI/2;return o}
 let showM=false,focusM=null;
 const grTray=document.createElement('div'),grViewer=document.createElement('aside');
+const grPublicLayer=document.createElement('div');grPublicLayer.id='gr-public-melds';grPublicLayer.hidden=true;
+grPublicLayer.setAttribute('role','group');grPublicLayer.setAttribute('aria-label','Other players’ melds on the table');
+cv.after(grPublicLayer);
+let grPublicKey='',grPublicOwners=[];
 grTray.id='gr-my-melds';grTray.hidden=true;grTray.setAttribute('role','group');grTray.setAttribute('aria-label','Your melds on the table');
 grViewer.className='gr-meld-viewer';grViewer.hidden=true;grViewer.setAttribute('aria-label','Table melds');
 grViewer.innerHTML='<div class="gr-meld-head"><b>Melds</b><button data-a="tm" aria-label="Close meld viewer">Close ✕</button></div><div class="gr-meld-scroll" tabindex="0"></div>';
@@ -657,14 +675,14 @@ document.body.append(grTray,grViewer,grDiscardPreview);
  const grWorldMeldPoint=new THREE.Vector3();
  function grSyncWorldMelds(entries){
   grWorldMeldEntries=entries;
-  const key=JSON.stringify(entries.map(e=>[e.i,e.owner,e.m.ids,e.ok,grMeldName(e.m),G?.pl?.[e.owner]?.name]));
+  const key=JSON.stringify(entries.map(e=>[e.i,e.m.ids,e.ok,grMeldName(e.m)]));
   if(key!==grWorldMeldKey){
    grWorldMeldKey=key;
    grWorldMelds.replaceChildren(...entries.map(e=>{
     const el=document.createElement(e.i===null?'div':'button');
     if(e.i!==null){el.type='button';el.dataset.m=String(e.i)}
     el.className='gr-world-meld'+(e.ok?' fits':'')+(e.i===null?' gr-private-world-meld':'');
-    el.setAttribute('aria-label',(e.i===null?'Your private meld':G.pl[e.owner].name)+': '+grMeldName(e.m)+(e.i===null?', private meld':e.ok?', play selected card here':''));
+    el.setAttribute('aria-label',grMeldName(e.m)+(e.i===null?', private meld':e.ok?', play selected card here':''));
     el.innerHTML=e.m.ids.map(grMeldFace).join('');
     for(const img of el.querySelectorAll('img[data-face]'))img.src=grCardArt(+img.dataset.face);
     el.hidden=true;
@@ -673,15 +691,10 @@ document.body.append(grTray,grViewer,grDiscardPreview);
   }
   grWorldMelds.hidden=!entries.length;
  }
- // Project the groups from their actual world anchors. Arrange consecutive
- // groups from one player without allowing one meld to cover another.
  function grProjectWorldMelds(){
   if(!grWorldMeldEntries.length||grWorldMelds.hidden)return;
   cam.updateMatrixWorld(true);
   const pixels=innerHeight/(2*Math.tan(cam.fov*Math.PI/360));
-  const owners=new Map();
-  const hudTop=(document.querySelector('#hud .play-row')?.getBoundingClientRect().bottom||0)+4;
-  const bottom=grWorldMelds.clientHeight-4;
   grWorldMeldEntries.forEach((e,i)=>{
    const el=grWorldMelds.children[i];
    if(!el)return;
@@ -691,35 +704,17 @@ document.body.append(grTray,grViewer,grDiscardPreview);
    const px=pixels/depth;
    const x=innerWidth/2+grWorldMeldPoint.x*px,y=innerHeight/2-grWorldMeldPoint.y*px;
    if(x+e.tw*px/2<0||x-e.tw*px/2>innerWidth||y+e.td*px/2<0||y-e.td*px/2>innerHeight){el.hidden=true;return}
-   if(!owners.has(e.owner))owners.set(e.owner,[]);
-   owners.get(e.owner).push({e,el,x,y,depth,px});
+   el.hidden=false;
+   el.style.left=x.toFixed(2)+'px';el.style.top=y.toFixed(2)+'px';
+   el.style.zIndex=String(Math.max(0,100000-Math.round(depth*1000)));
+   const w=CW*e.scale*px,h=CH*e.scale*px;
+   el.style.setProperty('--gr-mw',w.toFixed(2)+'px');
+   el.style.setProperty('--gr-mh',h.toFixed(2)+'px');
+   el.style.setProperty('--gr-peek',(e.spacing*px).toFixed(2)+'px');
+   el.style.setProperty('--gr-pip',Math.max(5,w*.44).toFixed(2)+'px');
+   el.style.setProperty('--gr-pad-x',Math.max(1,.0175*px-1).toFixed(2)+'px');
+   el.style.setProperty('--gr-pad-y',Math.max(1,.0125*px-1).toFixed(2)+'px');
   });
-  for(const rows of owners.values()){
-   rows.sort((a,b)=>a.y-b.y);
-   const gap=5;
-   const band=Math.max(20,bottom-hudTop);
-   const total=rows.reduce((sum,r)=>sum+r.e.td*r.px,0);
-   const shrink=Math.max(.2,Math.min(1,(band-gap*(rows.length-1))/Math.max(1,total)));
-   rows.forEach(r=>{r.px*=shrink;r.height=r.e.td*r.px;});
-   const stackH=rows.reduce((sum,r)=>sum+r.height,0)+gap*(rows.length-1);
-   const center=(rows[0].y+rows[rows.length-1].y)/2;
-   const overlap=rows.some((r,j)=>r.y-r.height/2<hudTop||r.y+r.height/2>bottom||(j>0&&r.y-r.height/2<rows[j-1].y+rows[j-1].height/2+gap));
-   let top=Math.max(hudTop,Math.min(bottom-stackH,center-stackH/2));
-   rows.forEach(({e,el,x,y,depth,px,height})=>{
-    const cy=overlap||shrink<1?top+height/2:y;
-    top+=height+gap;
-    el.hidden=false;
-    el.style.left=(Math.round(x*4)/4)+'px';el.style.top=(Math.round(cy*4)/4)+'px';
-    el.style.zIndex=String(Math.max(0,100000-Math.round(depth*1000)));
-    const w=CW*e.scale*px,h=CH*e.scale*px;
-    el.style.setProperty('--gr-mw',w.toFixed(2)+'px');
-    el.style.setProperty('--gr-mh',h.toFixed(2)+'px');
-    el.style.setProperty('--gr-peek',(e.spacing*px).toFixed(2)+'px');
-    el.style.setProperty('--gr-pip',Math.max(5,w*.44).toFixed(2)+'px');
-    el.style.setProperty('--gr-pad-x',Math.max(1,.0175*px-1).toFixed(2)+'px');
-    el.style.setProperty('--gr-pad-y',Math.max(1,.0125*px-1).toFixed(2)+'px');
-   });
-  }
  }
 let grPreviewBadge=null;
 function grMeasureDiscardPreview(){
@@ -764,6 +759,86 @@ function grRefreshDiscardPreview(live){
  }
  const wasHidden=grDiscardPreview.hidden;grDiscardPreview.hidden=false;
  if(wasHidden||!grPreviewObserver)grMeasureDiscardPreview();
+}
+// Normal image compositing bypasses buggy mobile GPU canvas textures for these
+// face-up groups. The same original art, duplicate-deck mapping, rank and suit
+// badges and data-m targets as the existing viewer are used.
+function grRefreshPublicMelds(live){
+ const rows=live&&G.ph==='play'?G.melds.map((m,i)=>({m,i,ok:grFits(m)})).filter(e=>e.m.o!==me):[];
+ const key=JSON.stringify([me,rows,live?G.pl.length:0]);
+ grPublicLayer.hidden=!rows.length;
+ if(key===grPublicKey)return;
+ grPublicKey=key;grPublicOwners=[];grPublicLayer.replaceChildren();
+ const owners=new Map();
+ for(const e of rows){if(!owners.has(e.m.o))owners.set(e.m.o,[]);owners.get(e.m.o).push(e)}
+ for(const [owner,entries] of owners){
+  const group=document.createElement('div');group.className='gr-public-owner';group.hidden=true;
+  const buttons=[];
+  for(const {m,i,ok} of entries){
+   const button=document.createElement('button');button.type='button';button.className='gr-public-meld'+(ok?' fits':'');button.dataset.m=i;
+   button.setAttribute('aria-label',G.pl[owner].name+': '+grMeldName(m)+(ok?', play selected card here':''));
+   button.innerHTML=m.ids.map(grMeldFace).join('');
+   for(const img of button.querySelectorAll('img[data-face]'))img.src=grCardArt(+img.dataset.face);
+   group.append(button);buttons.push({button,count:m.ids.length});
+  }
+  grPublicLayer.append(group);grPublicOwners.push({owner,group,buttons});
+ }
+}
+// Calculate each owner's original table position in the current camera view.
+// Consecutive groups are separated in one vertical stack instead of overlapping.
+const grPublicPos=new THREE.Vector3(),grPublicView=new THREE.Vector3(),grPublicPilePos=new THREE.Vector3();
+function grPlacePublicMelds(){
+ if(grPublicLayer.hidden||!G||G.ph!=='play')return;
+ cam.updateMatrixWorld(true);
+ const n=G.pl.length,tan=Math.tan(cam.fov*Math.PI/360),hw=innerWidth,hh=innerHeight;
+ const hudRow=document.querySelector('#hud .play-row');
+ const hudBottom=hudRow?hudRow.getBoundingClientRect().bottom+4:0;
+ const handLimit=parseFloat(grViewer.style.getPropertyValue('--gr-limit'))||hh*.72;
+ const ownTop=grTrayEntries.length?(parseFloat(grTray.style.top)||handLimit):handLimit;
+ const lower=Math.min(hh*.72,ownTop-5);
+ // Keep far-seat groups clear of the stock/discard targets in the middle.
+ let pileX=-Infinity,pileY=Infinity;
+ if(grPileGroup){
+  grPublicPilePos.set(0,.86,-.30).add(grPileGroup.position).project(cam);
+  if(grPublicPilePos.z>=-1&&grPublicPilePos.z<=1){pileX=(grPublicPilePos.x+1)*hw/2;pileY=(1-grPublicPilePos.y)*hh/2;}
+ }
+ for(const {owner,group,buttons} of grPublicOwners){
+  const th=ang(owner),r=.79;
+  grPublicPos.set(Math.sin(th)*r,.86,Math.cos(th)*r);
+  grPublicView.copy(grPublicPos).applyMatrix4(cam.matrixWorldInverse);
+  const depth=-grPublicView.z;
+  if(depth<=cam.near){group.hidden=true;continue}
+  grPublicPos.project(cam);
+  const x=(grPublicPos.x+1)*hw/2,y=(1-grPublicPos.y)*hh/2;
+  if(grPublicPos.z>1||x<0||x>hw||y<0||y>lower){group.hidden=true;continue}
+  const ppu=hh/(2*tan*depth),worldWidth=Math.min(.83,2*.91*Math.tan(Math.PI/n)*.88);
+  const widths=buttons.map(({count})=>Math.max(12,Math.min(72,ppu*.09*Math.min(2.15,(worldWidth-.035)/(.09*(1+(count-1)*.62))), (hw*.83-8)/(1+(count-1)*.62))));
+  const total=widths.reduce((sum,w)=>sum+w*1.4+8,0)+(buttons.length-1)*4;
+  // At short mobile sizes, fit the stack into the table band without covering
+  // controls; no offscreen meld is lost from the complete Melds viewer.
+  const rowSpan=Math.max(...widths.map((w,j)=>w*(1+(buttons[j].count-1)*.62)+8));
+  const pileOverlap=Math.abs(x-pileX)<rowSpan/2+hw*.19&&y<pileY;
+  const bottom=pileOverlap&&pileY-hudBottom>=48?Math.min(lower,pileY-5):lower;
+  if(bottom<=hudBottom+12){group.hidden=true;continue}
+  const band=bottom-hudBottom,shrink=Math.min(1,band/total);
+  let maxWidth=0,height=0;
+  buttons.forEach((entry,j)=>{
+   const {button,count}=entry;
+   const w=Math.max(9,Math.floor(widths[j]*shrink)),h=Math.round(w*1.4),peek=Math.max(6,Math.round(w*.62));
+   if(entry.width!==w){
+    entry.width=w;
+    button.style.setProperty('--gr-mw',w+'px');button.style.setProperty('--gr-mh',h+'px');
+    button.style.setProperty('--gr-peek',peek+'px');button.style.setProperty('--gr-pip',Math.min(peek,Math.max(6,Math.floor(w*.44)))+'px');
+   }
+   maxWidth=Math.max(maxWidth,w+(count-1)*peek+8);height+=h+8;
+  });
+  height+=(buttons.length-1)*4;
+  const left=Math.max(maxWidth/2+2,Math.min(hw-maxWidth/2-2,x));
+  const top=Math.max(hudBottom+height/2,Math.min(bottom-height/2,y));
+  group.style.left=Math.round(left)+'px';group.style.top=Math.round(top)+'px';
+  group.style.zIndex=String(Math.max(1,Math.round(1000-depth*100)));
+  group.hidden=false;
+ }
 }
 function grMeldButton(){
  if(!G.melds.length||G.ph!=='play')return '';
@@ -868,7 +943,7 @@ function build3d(){const live=G&&G.hands&&G.ph!='lobby'&&me>=0;
   hd.position.y=1.22;hd.castShadow=true;g.add(hd);HEADS[s]=hd;const tb=cyl(.19,.22,.55,sh.getHex(),0,.8,0,g,16);
   [-1,1].forEach(sd=>{const a=cyl(.045,.045,.4,sh.getHex(),sd*.22,.92,-.2,g,8);a.rotation.x=Math.PI/2;const hh=new THREE.Mesh(new THREE.SphereGeometry(.05,8,8),skin);hh.position.set(sd*.14,.95,-.42);g.add(hh)});
   const t=tag(p.name);t.position.y=1.5;g.add(t)})}
- clr(dyn);syncOrder();grPileGroup=null;grRefreshMelds(live);grRefreshDiscardPreview(live);if(G&&G.eid&&G.eid!=lastEid){lastEid=G.eid;if(G.ev&&G.ev.s!=me){animateCardAction(G.ev.s,G.ev.t);if(['lay','buy','out','chat'].includes(G.ev.t))say(G.ev.s,pick((CHR[G.pl[G.ev.s].name]?.L||[])[({lay:0,buy:1,out:2})[G.ev.t]??3]||LN[G.ev.t]||LN.chat))}}if(!live){grSyncWorldMelds([]);return;}
+ clr(dyn);syncOrder();grPileGroup=null;grRefreshMelds(live);grRefreshPublicMelds(live);grRefreshDiscardPreview(live);if(G&&G.eid&&G.eid!=lastEid){lastEid=G.eid;if(G.ev&&G.ev.s!=me){animateCardAction(G.ev.s,G.ev.t);if(['lay','buy','out','chat'].includes(G.ev.t))say(G.ev.s,pick((CHR[G.pl[G.ev.s].name]?.L||[])[({lay:0,buy:1,out:2})[G.ev.t]??3]||LN[G.ev.t]||LN.chat))}}if(!live){grSyncWorldMelds([]);return;}
  HEADS.forEach((h,s)=>h&&h.material.emissive.setHex(G.turn==s&&G.ph=='play'?0x886600:0));
  grPileGroup=new THREE.Group();dyn.add(grPileGroup);
  const pile=Math.max(.015,Math.min(.06,(G.pn||0)*.0006)),pm=new THREE.Mesh(new THREE.BoxGeometry(CW,pile,CH),[ed,ed,bk,ed,ed,ed]);pm.scale.set(2,1,2);pm.position.set(-.22,.75+pile/2,-.18);pm.rotation.y=.1;pm.castShadow=true;pm.userData.pile='p';grPileGroup.add(pm);pm.visible=G.pn>0;
@@ -888,9 +963,10 @@ function build3d(){const live=G&&G.hands&&G.ph!='lobby'&&me>=0;
  if(!discardCards.length){const empty=labelPlane('DISCARD\nEMPTY',.39,.42);empty.position.set(.22,.779,-.18);empty.userData.pile='d';grPileGroup.add(empty);empty.visible=true}
  const drawHit=new THREE.Mesh(new THREE.BoxGeometry(.22,.016,.28),new THREE.MeshBasicMaterial({visible:false}));drawHit.position.set(-.22,.79,-.18);drawHit.userData.pile='p';grPileGroup.add(drawHit);
 
- // World-anchored meld trays: reserve the entire central disk for stock/discard.
+ // Only private staging still uses a 3D tray. Public groups are drawn once
+ // by the local-player tray or grPublicLayer, so no competing meshes can hide them.
  const ownerGroups=new Map(),worldEntries=[];
- [...G.melds.map((m,i)=>({m,i})),...privateMelds.map(m=>({m,i:null}))].forEach(entry=>{const owner=entry.i===null?me:entry.m.o;if(owner===me&&entry.i!==null)return;if(!ownerGroups.has(owner))ownerGroups.set(owner,[]);ownerGroups.get(owner).push(entry)});
+ if(privateMelds.length)ownerGroups.set(me,privateMelds.map(m=>({m,i:null})));
  ownerGroups.forEach((groups,owner)=>{
   const th=ang(owner),sn=Math.sin(th),cs=Math.cos(th),n=G.pl.length;
   const width=Math.min(.83,2*.91*Math.tan(Math.PI/n)*.88);
@@ -906,7 +982,7 @@ function build3d(){const live=G&&G.hands&&G.ph!='lobby'&&me>=0;
    const ok=i!==null&&sel!=null&&G.ph==='play'&&G.turn===me&&G.drawn&&G.down[me]&&!!tryAdd(m,sel);
    // Render only real, opaque card-image elements. This avoids WebGL texture
     // leakage and retains the existing group index for tapping or dropping.
-    if(G.ph==='play')worldEntries.push({m,i,ok,owner,position,scale,spacing,tw,td});
+    if(G.ph==='play')worldEntries.push({m,i,ok,position,scale,spacing,tw,td});
   });
 
  });
@@ -957,7 +1033,7 @@ function resize(){rd.setSize(innerWidth,innerHeight);cam.aspect=innerWidth/inner
  grHandClearance=(parseFloat(style.getPropertyValue('--gr-badge-space'))||64)+(parseFloat(style.getPropertyValue('--gr-safe-bottom'))||0);
 }
 addEventListener('resize',resize);resize();
-(function loop(t){requestAnimationFrame(loop);tp=t/1000;anim(tp);yaw+=(yawT-yaw)*.15;pitch+=(pitchT-pitch)*.15;/* World-anchored gameplay: table, deck, discard and melds stay fixed in the room as the camera turns. */dyn.visible=true;tableSurface.visible=false;if(typeof SEATG!=='undefined')SEATG.forEach(g=>{if(g)g.visible=false});cam.position.set(0,1.58+Math.sin(tp*1.15)*.003,1.86-.28-lean);cam.lookAt(Math.sin(yaw)*3,1.58+Math.sin(pitch)*3,1.86-.28-lean-Math.cos(yaw)*Math.cos(pitch)*3);layout();grProjectWorldMelds();if(window.grSeatLabels)window.grSeatLabels();if(window.gr3dTick)window.gr3dTick();rd.render(sc,cam)})(0);
+(function loop(t){requestAnimationFrame(loop);tp=t/1000;anim(tp);yaw+=(yawT-yaw)*.15;pitch+=(pitchT-pitch)*.15;/* World-anchored gameplay: table, deck, discard and melds stay fixed in the room as the camera turns. */dyn.visible=true;tableSurface.visible=false;if(typeof SEATG!=='undefined')SEATG.forEach(g=>{if(g)g.visible=false});cam.position.set(0,1.58+Math.sin(tp*1.15)*.003,1.86-.28-lean);cam.lookAt(Math.sin(yaw)*3,1.58+Math.sin(pitch)*3,1.86-.28-lean-Math.cos(yaw)*Math.cos(pitch)*3);layout();grProjectWorldMelds();grPlacePublicMelds();if(window.grSeatLabels)window.grSeatLabels();if(window.gr3dTick)window.gr3dTick();rd.render(sc,cam)})(0);
 // ---- pointer interaction ----
 const rc=new THREE.Raycaster(),pt=new THREE.Vector2();
 function ndc(e){pt.set(e.clientX/innerWidth*2-1,-(e.clientY/innerHeight)*2+1);rc.setFromCamera(pt,cam)}
@@ -1044,6 +1120,7 @@ function saveFinalStats(){
 const saveKey='gr-saved-solo-v1';
 window.grGameStatus=()=>G||room||grOpening||grResuming||window.grIsSpectating?.()?'game':'online';
 window.grPlayerConnectionProof=()=>room?.presenceProof||null;
+window.grSeatKey=()=>tok;
 function grForgetGame(){sessionStorage.removeItem("gr-active-game");try{if(JSON.parse(localStorage.getItem("gr-active-recovery")||"null")?.seat===tok)localStorage.removeItem("gr-active-recovery")}catch{}}
 function resetGame({remote=false}={}){
  if(typeof document!=='undefined')document.getElementById('gr-bot-profiles')?.remove();
@@ -1264,7 +1341,7 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden&&room)grRe
 cv.addEventListener('webglcontextrestored',()=>{if(room)grRequestSync(true)});
 let grOpening=false;
 window.grInviteRoom=()=>room&&isHost&&G?.ph==='lobby'?{code,seat:tok}:null;
-window.grOpenOnlineRoom=async(host,requestedCode,automatic=false)=>{
+window.grOpenOnlineRoom=async(host,requestedCode,automatic=false,joinTicket=null)=>{
  if(grOpening||grResuming||G||room||window.grIsSpectating?.())throw Error('Leave your current game first.');
  const wanted=grRoomKey(host?(requestedCode||crypto.randomUUID().slice(0,8)):requestedCode);
  if(!wanted)throw Error('Enter a room code');
@@ -1275,7 +1352,7 @@ window.grOpenOnlineRoom=async(host,requestedCode,automatic=false)=>{
   try{const profile=await window.grGetIdentity?.();if(epoch!==grRoomEpoch)throw Error('Room canceled.');if(profile?.name)name=String(profile.name).replace(/[<>&"']/g,'').slice(0,24)}catch(e){throw Error('Could not load account: '+e.message)}
   if(epoch!==grRoomEpoch||automatic&&grRoomWasClosed(wanted))throw Error('Room canceled.');
   const avatar=window.grOwnAvatar?.()||null;
-  let bound;try{bound=await R.join('rummy-'+wanted,host)}catch(e){throw Error('Could not open the room: '+e.message)}
+  let bound;try{bound=await R.join('rummy-'+wanted,host,false,null,false,joinTicket)}catch(e){throw Error('Could not open the room: '+e.message)}
   if(epoch!==grRoomEpoch||automatic&&grRoomWasClosed(wanted)){
    if(host)bound.emit('end-room',{}).catch(()=>{});bound.close();throw Error('Room canceled.');
   }
@@ -1544,7 +1621,7 @@ document.getElementById('leancontrol').oninput=e=>{lean=Number(e.target.value)};
  window.gr3dTick=()=>{};
 })();
 </script>
-<style>#faceTableBtn{position:fixed;bottom:19%;right:12px;z-index:1001;border:1px solid #e5bb72;border-radius:22px;background:#3b2018e8;color:#ffdf9b;padding:11px 16px;font:bold 14px system-ui;box-shadow:0 3px 15px #0008;display:none}</style><button id="faceTableBtn" type="button">↩ Face table</button><script>(function(){const b=document.getElementById('faceTableBtn');function tick(){if(typeof yawT==='number'&&typeof pitchT==='number'){const a=Math.abs(Math.atan2(Math.sin(yawT),Math.cos(yawT)));b.style.display=a>.15||Math.abs(pitchT+.47)>.12?'block':'none'}requestAnimationFrame(tick)}b.onclick=()=>{yawT=0;pitchT=-.47;lean=.20};tick()})();</script><script src="/voice.js?v=comm3"></script><script>if("serviceWorker" in navigator)navigator.serviceWorker.register("/sw.js").catch(()=>{});</script><script src="/social.js?v=roomcancel1"></script><script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script><script src="/house.js?v=comm3"></script><button id="gr-game-menu" hidden style="position:fixed;right:8px;top:8px;z-index:1030;padding:6px 10px;background:#e4b45d;color:#24170f;border-radius:8px">☰ Game</button>
+<style>#faceTableBtn{position:fixed;bottom:19%;right:12px;z-index:1001;border:1px solid #e5bb72;border-radius:22px;background:#3b2018e8;color:#ffdf9b;padding:11px 16px;font:bold 14px system-ui;box-shadow:0 3px 15px #0008;display:none}</style><button id="faceTableBtn" type="button">↩ Face table</button><script>(function(){const b=document.getElementById('faceTableBtn');function tick(){if(typeof yawT==='number'&&typeof pitchT==='number'){const a=Math.abs(Math.atan2(Math.sin(yawT),Math.cos(yawT)));b.style.display=a>.15||Math.abs(pitchT+.47)>.12?'block':'none'}requestAnimationFrame(tick)}b.onclick=()=>{yawT=0;pitchT=-.47;lean=.20};tick()})();</script><script src="/voice.js?v=comm3"></script><script>if("serviceWorker" in navigator)navigator.serviceWorker.register("/sw.js").catch(()=>{});</script><script src="/social.js?v=playrequests1-roomcancel1"></script><script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script><script src="/house.js?v=comm3"></script><button id="gr-game-menu" hidden style="position:fixed;right:8px;top:8px;z-index:1030;padding:6px 10px;background:#e4b45d;color:#24170f;border-radius:8px">☰ Game</button>
 <script>
 (()=>{const b=document.getElementById('gr-game-menu');b.onclick=()=>{document.getElementById('gr-menu-popup')?.remove();const p=document.createElement('div');p.id='gr-menu-popup';p.style.cssText='position:fixed;top:45px;right:8px;z-index:1400;max-height:80dvh;overflow:auto;background:#24170f;color:white;padding:12px;border-radius:12px';const add=(t,f)=>{const x=document.createElement('button');x.textContent=t;x.style.cssText='display:block;margin:6px;padding:10px';x.onclick=()=>{p.remove();f()};p.append(x)};add('Resume game',()=>{});add('Bot profiles',()=>window.grShowBotProfiles());add('Friends',()=>window.grOpenFriends?.());if(room){add('Synchronize game',()=>window.grSyncGame?.());add('Voice settings',()=>window.grOpenVoice?.());add('Chat',()=>document.getElementById('gr-chat-toggle')?.click());add('Spectator communications',()=>window.grOpenComms?.());}add('Living room (keep game)',()=>window.grShowLivingRoom?.());if(isHost&&room)add(allowSpectators?'Disable spectators':'Allow spectators',()=>grSetSpectators(!allowSpectators));if(!room&&G?.hn)add('Save game',saveSolo);if(isHost&&G?.hn)add('Restart game',()=>{if(confirm('Restart from hand 1?')){if(room)send({t:'restart'});else{pend=null;sel=null;ord=[];startGame()}}});if(G)add('End / leave game permanently',()=>{if(confirm('Quit this game? Unsaved progress may be lost.'))resetGame()});document.body.append(p)};})();
 </script>
